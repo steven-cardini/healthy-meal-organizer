@@ -15,7 +15,7 @@
         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="blueprint" value="<?= e(3 - $week['blueprint']) ?>">
         <button type="submit" class="secondary outline">Stattdessen Woche <?= e(3 - $week['blueprint']) ?> verwenden</button>
-        <?php if ($resetWarnings !== []): ?>
+        <?php if ($hasChanges): ?>
             <p class="warning">Verwirft deine Änderungen dieser Woche.</p>
         <?php endif ?>
     </form>
@@ -33,6 +33,7 @@
                     $actions = true;
                     $links = false;
                     $resetWarning = $resetWarnings[$date->format('Y-m-d')][$mealTime] ?? null;
+                    $leftoversChoice = leftovers_choice($entries, $date, $mealTime);
                     require __DIR__ . '/slot_menu.php';
                     ?>
                 </div>

@@ -52,9 +52,11 @@ config.example.php    Config layout (SSOT); copy to config.php (gitignored)
 | GET      | `/planning`     | *Planen*: the next week                         |
 | GET      | `/grocery-list` | *Einkaufsliste* of a planned week; `?date=` (any day of the week) |
 | POST     | `/planning/blueprint` | Plan the next week from the other week blueprint (`blueprint`) |
+| POST     | `/planning/leftovers` | Leftovers choice of a slot when planning (`date`, `meal_time`, `planning=1`, `use_leftovers` 0/1) |
 | GET/POST | `/planning/complete` | *Planung abschliessen*: confirmation / complete |
 | GET      | `/week-blueprints` | Week blueprint editor                        |
 | POST     | `/week-blueprints/slot` | Save one slot                           |
+| POST     | `/week-blueprints/leftovers` | Leftovers choice of one slot (`use_leftovers` 0/1) |
 | GET      | `/meals`        | Meal list                                       |
 | GET      | `/swap`         | *Anderes Gericht* / *Gericht planen* for `?date=&meal_time=`; optional filters `?prep_time=&protein_source=&ingredient=` (an ingredient name as listed). The `/swap` routes plan when the date is in the next week and it is not planned yet, otherwise they swap |
 | POST     | `/swap/exchange`| Exchange the meals of two slots (`date`, `meal_time`, `partner_date`, `partner_meal_time`) |
@@ -71,7 +73,7 @@ Every route except `/login` requires a session. Every POST checks the CSRF token
 
 ## Week blueprint editor
 
-Each slot is a form with a choice *Gericht* / *Notiz* and one text field (suggestions from the meal list via `<datalist>`). An empty text field empties the slot. A meal name not yet in the meal list redirects to `/meals/new` with the name and the slot; saving that form creates the meal, fills the slot and returns to the week blueprint editor. The hints of a slot (`blueprint_entries()`) are computed on the dates of the next week, as they only depend on the day within the week.
+Each slot is a form with a choice *Gericht* / *Notiz* and one text field (suggestions from the meal list via `<datalist>`). An empty text field empties the slot. A meal name not yet in the meal list redirects to `/meals/new` with the name and the slot; saving that form creates the meal, fills the slot and returns to the week blueprint editor. The hints of a slot (`blueprint_entries()`) are computed on the dates of the next week, as they only depend on the day within the week. The leftovers choice (FR-39) is a second submit button of the slot form (`formaction="/week-blueprints/leftovers"`).
 
 ## Planning and swap
 
@@ -86,6 +88,7 @@ What is cooked on a date (`load_entries()`): the `date_slot` row with `swap` = 1
 - *Planung abschliessen* (`complete_week()`) copies every week blueprint slot without a row into `date_slot` (`swap` = 0), empty slots too, and sets `week.planned` = 1. Every logged-in request first completes the current week if it is not planned (`plan_current_week()`, FR-25). Exception: while `week` is empty, it only stores the current week as a planned *Woche 1* without rows, so the first week of use keeps following the week blueprints.
 - Writes that read first (e.g. *Zurücksetzen*, *Planung abschliessen*) run in `BEGIN IMMEDIATE` transactions (`in_transaction()`).
 - Freshness: `fresh_until()` (`src/calendar.php`), warnings in `move_warning()` (also for *Aus der Liste* when planning, counted from the start of the week) and `unused_warning()` (`src/app.php`), hint in `slot_hints()`.
+- Leftovers (FR-39): `leftovers_from()` finds the slot where the meal of a slot is cooked, `leftovers_for()` the first later slot with its leftovers, `leftovers_choice()` the choice offered. A leftovers choice when planning writes a row (`swap` = 0) with the slot's meal; a row with the meal or note of the week blueprint and no partner is not marked as a change, but choosing the other week blueprint discards it. Any other change of a row clears its choice. Pages load the entries from 14 days before to 7 days after (`load_hint_entries()`), so that leftovers of leftovers are found.
 
 ## Meal form
 
@@ -112,10 +115,10 @@ Each ingredient has a checkbox; `app.js` stores the ticked `name_key`s in `sessi
 Conceptual only. The SSOT is `db/schema.sql`.
 
 - **meal**: `id`, `name` (max. 100 characters), `name_key` (unique; lowercase of `name` via `mb_strtolower`, because SQLite `NOCASE` ignores umlauts), and one `NOT NULL` column per tag (`protein_source`, `heaviness`, `prep_time`, `child_factor`, `shelf_life`, `leftovers`, `vegetable_level`), each with a `CHECK` on its allowed values (FR-13), `recipe_url` (optional, `http(s)://`, max. 2000 characters), `advance_prep` (0/1, default 0), `oily_fish` (0/1, default 0, 1 only if `protein_source` is `fish`)
-- **blueprint_slot**: `blueprint` (≥ 1, the code uses 1 and 2, D-53), `day` (1–7, 1 = Saturday), `meal_time` (`lunch` | `dinner`), `meal_id` (FK → meal, `ON DELETE RESTRICT`), `note` (max. 100 characters)
+- **blueprint_slot**: `blueprint` (≥ 1, the code uses 1 and 2, D-53), `day` (1–7, 1 = Saturday), `meal_time` (`lunch` | `dinner`), `meal_id` (FK → meal, `ON DELETE RESTRICT`), `note` (max. 100 characters), `use_leftovers` (null, 0 or 1, only with a meal, FR-39)
   - Primary key (`blueprint`, `day`, `meal_time`). Exactly one of `meal_id` / `note` is set. No row means the slot is empty.
 - **week**: `start_date` (a Saturday, primary key), `blueprint` (as in `blueprint_slot`), `planned` (0/1). A row exists once a week is planned, or once the other week blueprint was chosen while planning it.
-- **date_slot**: `date` (`YYYY-MM-DD`), `meal_time`, `swap` (0: planned week or planning, 1: swap), `meal_id` (FK → meal, `ON DELETE RESTRICT`), `note`, `partner_date`, `partner_meal_time`, `moved` (0/1)
+- **date_slot**: `date` (`YYYY-MM-DD`), `meal_time`, `swap` (0: planned week or planning, 1: swap), `meal_id` (FK → meal, `ON DELETE RESTRICT`), `note`, `partner_date`, `partner_meal_time`, `moved` (0/1), `use_leftovers` (as in `blueprint_slot`)
   - Primary key (`date`, `meal_time`, `swap`). At most one of `meal_id` / `note`; neither means empty or skipped, or moved away if there is a partner. A partner (exchange, move) excludes a note. `moved`: the meal was moved here; requires a meal and a partner.
 - **ingredient**: `id`, `name` (max. 100 characters), `name_key` (unique, as for `meal`), `category` (`CHECK` on the codes of FR-28). Deleted when no meal uses it any more.
 - **meal_ingredient**: `meal_id` (FK → meal, `ON DELETE CASCADE`), `ingredient_id` (FK → ingredient, `ON DELETE RESTRICT`), `position` (order in the meal form). Primary key (`meal_id`, `ingredient_id`).
@@ -123,7 +126,7 @@ Conceptual only. The SSOT is `db/schema.sql`.
 
 Meal names, ingredient names and notes are trimmed, and runs of whitespace are collapsed to one space. The meal list and the grocery list are sorted with accented letters treated like their base letter (`ä` like `a`).
 
-Schema version: `PRAGMA user_version`, expected to be `SCHEMA_VERSION` (`src/app.php`, currently 2). `open_db()` applies `db/schema.sql` when the version is 0, and migrates a lower version (D-55); a higher version is refused (error 500, logged).
+Schema version: `PRAGMA user_version`, expected to be `SCHEMA_VERSION` (`src/app.php`, currently 4). `open_db()` applies `db/schema.sql` when the version is 0, and migrates a lower version (D-55); a higher version is refused (error 500, logged).
 
 Migrations: in one `BEGIN IMMEDIATE` transaction, `open_db()` copies the database to `backups/before-vN.sqlite` (N = `SCHEMA_VERSION`, in `data_dir`, not rotated), then runs `db/migrations/<version>.sql` for each version up to `SCHEMA_VERSION`; each migration sets `user_version`. On an error, the database stays unchanged and the next request tries again. A schema change updates `db/schema.sql` and adds a migration that gives an existing database the same schema (checked by the smoke tests from `tests/fixtures/schema-v1.sql`). Migrations must work with the host's older SQLite (D-52), e.g. without `ALTER TABLE ... DROP COLUMN` (3.35).
 

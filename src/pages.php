@@ -7,7 +7,7 @@ function day_page(PDO $db): never
     $date = date_param('/');
     $today = today();
     $isToday = $date == $today;
-    $entries = load_entries($db, add_days($date, -1), add_days($date, 1));
+    $entries = load_hint_entries($db, $date, $date);
     $swappable = [];
     $resetWarnings = [];
     $ingredients = [];
@@ -50,7 +50,7 @@ function week_page(PDO $db): never
         'weekStart' => $start,
         'week' => load_week($db, $start),
         'days' => week_days($start),
-        'entries' => load_entries($db, add_days($start, -1), add_days($start, 7)),
+        'entries' => load_hint_entries($db, $start, add_days($start, 6)),
         'today' => today(),
         'isCurrentWeek' => $start == week_start(today()),
         'previous' => add_days($start, -7),
@@ -100,7 +100,7 @@ function planning_page(PDO $db): never
 {
     $start = next_week_start();
     $week = load_week($db, $start);
-    $entries = load_entries($db, add_days($start, -1), add_days($start, 7));
+    $entries = load_hint_entries($db, $start, add_days($start, 6));
     $resetWarnings = [];
     foreach (week_days($start) as $day) {
         foreach (array_keys(MEAL_TIMES) as $mealTime) {
@@ -116,7 +116,36 @@ function planning_page(PDO $db): never
         'entries' => $entries,
         'balance' => balance_counts(week_slots($entries, $start)),
         'resetWarnings' => $resetWarnings,
+        'hasChanges' => has_planning_rows($db, $start),
     ], 'planning');
+}
+
+/** load_entries() from $from to $to, with the days around them that the hints need (slot_html()). */
+function load_hint_entries(PDO $db, DateTimeImmutable $from, DateTimeImmutable $to): array
+{
+    return load_entries($db, add_days($from, -2 * LEFTOVERS_DAYS), add_days($to, LEFTOVERS_DAYS));
+}
+
+/** *Reste von … verwenden* / *Frisch kochen* when planning (FR-39). */
+function planning_leftovers_action(PDO $db): never
+{
+    [$date, $mealTime, $swap] = date_slot_param($db, $_POST) ?? render_error(400, 'Ungültige Anfrage.');
+    if ($swap) {
+        render_error(400, 'Ungültige Anfrage.');
+    }
+    $useLeftovers = use_leftovers_param();
+    $mealId = load_week_entries($db, $date)[$date->format('Y-m-d')][$mealTime]['meal_id'];
+    if ($mealId !== null) {
+        save_planning_leftovers($db, $date, $mealTime, $mealId, $useLeftovers);
+    }
+    redirect('/planning');
+}
+
+/** The POST field use_leftovers: 0 or 1, otherwise 400. */
+function use_leftovers_param(): int
+{
+    $value = filter_var($_POST['use_leftovers'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
+    return $value === false ? render_error(400, 'Ungültige Anfrage.') : $value;
 }
 
 function next_week_start(): DateTimeImmutable
@@ -211,6 +240,14 @@ function save_blueprint_slot_action(PDO $db): never
         set_flash($e->getMessage(), true, $target);
     }
     redirect("/week-blueprints#$target");
+}
+
+/** *Reste von … verwenden* / *Frisch kochen* in the week blueprint editor (FR-39). */
+function blueprint_leftovers_action(PDO $db): never
+{
+    [$blueprint, $day, $mealTime] = blueprint_slot_param($_POST) ?? render_error(400, 'Ungültige Anfrage.');
+    save_blueprint_leftovers($db, $blueprint, $day, $mealTime, use_leftovers_param());
+    redirect("/week-blueprints#slot-$blueprint-$day-$mealTime");
 }
 
 /** @return ?array{int, int, string} [blueprint, day, meal_time], or null if all are missing. Invalid values: 400. */

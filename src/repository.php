@@ -14,7 +14,7 @@ function name_key(string $name): string
 
 /** Columns of an entry: what a slot holds. The tags are null if there is no meal. */
 const ENTRY_COLUMNS = 's.meal_id, s.note, m.name AS meal, m.protein_source, m.heaviness, m.prep_time, m.child_factor,
-    m.shelf_life, m.leftovers, m.vegetable_level, m.recipe_url, m.advance_prep, m.oily_fish';
+    m.shelf_life, m.leftovers, m.vegetable_level, m.recipe_url, m.advance_prep, m.oily_fish, s.use_leftovers';
 const EMPTY_ENTRY = ['meal_id' => null, 'note' => null, 'meal' => null];
 const UNCHANGED = ['changed' => false, 'moved' => false, 'moved_away' => false, 'moved_to' => null];
 
@@ -64,6 +64,7 @@ function load_week(PDO $db, DateTimeImmutable $start): array
  * What is cooked from $from to $to: the swap of a date if there is one, otherwise the planned week or the planning of
  * the week, otherwise its week blueprint (docs/architecture.md#planning-and-swap).
  * changed: a swap, or a planning change while the week is not planned; only these are marked and can be reset (FR-23).
+ * A planning row with the meal or note of the week blueprint (e.g. only a leftovers choice, FR-39) is no change.
  * moved: the meal was moved here; moved_away: the meal was moved to another slot, moved_to: to which one, while
  * that slot still holds it (FR-16).
  * @return array<string, array<string, array{changed: bool, moved: bool, moved_away: bool,
@@ -89,12 +90,13 @@ function load_entries(PDO $db, DateTimeImmutable $from, DateTimeImmutable $to): 
         $week = $weeks[week_start($date)->format('Y-m-d')] ??= load_week($db, week_start($date));
         foreach (array_keys(MEAL_TIMES) as $mealTime) {
             $row = $rows[$key][$mealTime][1] ?? $rows[$key][$mealTime][0] ?? null;
+            $base = $blueprints[$week['blueprint']][week_day($date)][$mealTime] ?? EMPTY_ENTRY;
             if ($row === null) {
-                $entries[$key][$mealTime] = UNCHANGED
-                    + ($blueprints[$week['blueprint']][week_day($date)][$mealTime] ?? EMPTY_ENTRY);
+                $entries[$key][$mealTime] = UNCHANGED + $base;
                 continue;
             }
-            $changed = $row['swap'] === 1 || !$week['planned'];
+            $changed = $row['swap'] === 1 || (!$week['planned'] && ($row['meal_id'] !== $base['meal_id']
+                || $row['note'] !== $base['note'] || $row['partner_date'] !== null));
             $movedAway = $changed && $row['meal_id'] === null && $row['partner_date'] !== null;
             $entries[$key][$mealTime] = [
                 'changed' => $changed,
@@ -109,7 +111,8 @@ function load_entries(PDO $db, DateTimeImmutable $from, DateTimeImmutable $to): 
 }
 
 /**
- * Sets the slot of a date to a meal, a note, or neither (empty, skipped). $swap: a swap (FR-16), otherwise planning (FR-23).
+ * Sets the slot of a date to a meal, a note, or neither (empty, skipped), without a leftovers choice (FR-39).
+ * $swap: a swap (FR-16), otherwise planning (FR-23).
  * @param ?array{DateTimeImmutable, string} $partner [date, meal_time] of the other slot of an exchange or a move
  * @param bool $moved the meal was moved here from $partner
  */
@@ -121,7 +124,7 @@ function save_date_slot(PDO $db, bool $swap, DateTimeImmutable $date, string $me
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT (date, meal_time, swap) DO UPDATE SET meal_id = excluded.meal_id, note = excluded.note,
                 partner_date = excluded.partner_date, partner_meal_time = excluded.partner_meal_time,
-                moved = excluded.moved')
+                moved = excluded.moved, use_leftovers = NULL')
             ->execute([$date->format('Y-m-d'), $mealTime, (int)$swap, $mealId, $note,
                 $partner === null ? null : $partner[0]->format('Y-m-d'), $partner[1] ?? null, (int)$moved]);
     } catch (PDOException $e) {
@@ -132,7 +135,7 @@ function save_date_slot(PDO $db, bool $swap, DateTimeImmutable $date, string $me
     }
 }
 
-/** Exactly one of $mealId / $note, or neither to empty the slot. */
+/** Exactly one of $mealId / $note, or neither to empty the slot. Another meal discards the leftovers choice (FR-39). */
 function save_blueprint_slot(PDO $db, int $blueprint, int $day, string $mealTime, ?int $mealId, ?string $note): void
 {
     if ($mealId === null && $note === null) {
@@ -141,8 +144,33 @@ function save_blueprint_slot(PDO $db, int $blueprint, int $day, string $mealTime
         return;
     }
     $db->prepare('INSERT INTO blueprint_slot (blueprint, day, meal_time, meal_id, note) VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT (blueprint, day, meal_time) DO UPDATE SET meal_id = excluded.meal_id, note = excluded.note')
+        ON CONFLICT (blueprint, day, meal_time) DO UPDATE SET meal_id = excluded.meal_id, note = excluded.note,
+            use_leftovers = CASE WHEN blueprint_slot.meal_id IS excluded.meal_id THEN blueprint_slot.use_leftovers END')
         ->execute([$blueprint, $day, $mealTime, $mealId, $note]);
+}
+
+/** Leftovers choice (FR-39) of a week blueprint slot with a meal. */
+function save_blueprint_leftovers(PDO $db, int $blueprint, int $day, string $mealTime, int $useLeftovers): void
+{
+    $db->prepare('UPDATE blueprint_slot SET use_leftovers = ? WHERE blueprint = ? AND day = ? AND meal_time = ?
+        AND meal_id IS NOT NULL')->execute([$useLeftovers, $blueprint, $day, $mealTime]);
+}
+
+/** Leftovers choice (FR-39) of a slot when planning. $mealId: the meal it holds; a planning row with another meal is kept. */
+function save_planning_leftovers(PDO $db, DateTimeImmutable $date, string $mealTime, int $mealId, int $useLeftovers): void
+{
+    $db->prepare('INSERT INTO date_slot (date, meal_time, swap, meal_id, use_leftovers) VALUES (?, ?, 0, ?, ?)
+        ON CONFLICT (date, meal_time, swap) DO UPDATE SET use_leftovers = excluded.use_leftovers
+            WHERE date_slot.meal_id = excluded.meal_id')
+        ->execute([$date->format('Y-m-d'), $mealTime, $mealId, $useLeftovers]);
+}
+
+/** Whether the week starting on $start has planning rows (changes or leftovers choices), which choose_blueprint() discards. */
+function has_planning_rows(PDO $db, DateTimeImmutable $start): bool
+{
+    $stmt = $db->prepare('SELECT EXISTS (SELECT 1 FROM date_slot WHERE swap = 0 AND date BETWEEN ? AND ?)');
+    $stmt->execute([$start->format('Y-m-d'), add_days($start, 6)->format('Y-m-d')]);
+    return $stmt->fetchColumn() === 1;
 }
 
 /** Exchanges the meals of two slots. $a, $b: [date, meal_time, meal_id]. $swap: see save_date_slot(). */
@@ -237,12 +265,13 @@ function complete_week(PDO $db, DateTimeImmutable $start): bool
             return false;
         }
         $blueprint = load_blueprints($db)[$week['blueprint']] ?? [];
-        $insert = $db->prepare('INSERT INTO date_slot (date, meal_time, swap, meal_id, note) VALUES (?, ?, 0, ?, ?)
+        $insert = $db->prepare('INSERT INTO date_slot (date, meal_time, swap, meal_id, note, use_leftovers) VALUES (?, ?, 0, ?, ?, ?)
             ON CONFLICT (date, meal_time, swap) DO NOTHING');
         for ($day = 1; $day <= 7; $day++) {
             foreach (array_keys(MEAL_TIMES) as $mealTime) {
                 $slot = $blueprint[$day][$mealTime] ?? EMPTY_ENTRY;
-                $insert->execute([add_days($start, $day - 1)->format('Y-m-d'), $mealTime, $slot['meal_id'], $slot['note']]);
+                $insert->execute([add_days($start, $day - 1)->format('Y-m-d'), $mealTime, $slot['meal_id'], $slot['note'],
+                    $slot['use_leftovers'] ?? null]);
             }
         }
         $db->prepare('INSERT INTO week (start_date, blueprint, planned) VALUES (?, ?, 1)

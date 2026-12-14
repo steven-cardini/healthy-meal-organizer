@@ -134,7 +134,8 @@ foreach ($match as [, $column, $values]) {
 }
 $schemaCategories = $schemaTags['category'];
 unset($schemaTags['blueprint'], $schemaTags['meal_time'], $schemaTags['planned'], $schemaTags['swap'],
-    $schemaTags['partner_meal_time'], $schemaTags['moved'], $schemaTags['category'], $schemaTags['advance_prep']);
+    $schemaTags['partner_meal_time'], $schemaTags['moved'], $schemaTags['category'], $schemaTags['advance_prep'],
+    $schemaTags['use_leftovers']);
 check('MEAL_TAGS has the same tags and values as db/schema.sql',
     $schemaTags === array_map(fn(array $definition): array => array_keys($definition['values']), MEAL_TAGS));
 check('INGREDIENT_CATEGORIES has the same values as db/schema.sql', $schemaCategories === array_keys(INGREDIENT_CATEGORIES));
@@ -379,6 +380,85 @@ check('week blueprint editor hints: freshness, and the other week blueprint befo
         '<li class="hint-leftovers">Reste vom Vorabend</li>')
     && str_contains(hints_html(blueprint_entries($hintBlueprints, 2, $d('2026-01-17')), $d('2026-01-23'), 'dinner', 'planning'),
         '<li class="hint-cook_double">Doppelte Menge für morgen Mittag</li>'));
+
+// Leftovers choice (FR-39). Woche 1 from Saturday 2026-01-17 (first use), Woche 2 from 2026-01-24.
+$leftDb = open_db("$tmp/leftovers");
+plan_current_week($leftDb);
+$gulasch = create_meal($leftDb, meal_input('Gulasch', ['prep_time' => 'slow', 'shelf_life' => 'long', 'leftovers' => 'reheats_well']));
+$eintopf = create_meal($leftDb, meal_input('Eintopf', ['shelf_life' => 'long', 'leftovers' => 'reheats_well']));
+$salat = create_meal($leftDb, meal_input('Salat', ['shelf_life' => 'long', 'leftovers' => 'eat_fresh']));
+$leftEntries = fn(): array => load_entries($leftDb, $d('2026-01-03'), $d('2026-02-06'));
+$leftHints = fn(string $date, string $mealTime): array => slot_hints($leftEntries(), $d($date), $mealTime);
+$leftChoice = fn(string $date, string $mealTime): ?array => leftovers_choice($leftEntries(), $d($date), $mealTime);
+save_blueprint_slot($leftDb, 1, 3, 'lunch', $gulasch, null);     // Mon 2026-01-19
+save_blueprint_slot($leftDb, 1, 4, 'dinner', $gulasch, null);    // Tue 2026-01-20
+check('leftovers: the same meal not in the slot before is cooked again, unless chosen',
+    $leftHints('2026-01-19', 'lunch') === ['slow' => 'Lange Zubereitung'] && $leftHints('2026-01-20', 'dinner') === ['slow' => 'Lange Zubereitung']
+    && $leftChoice('2026-01-20', 'dinner') === [1, 'Reste von Montag Mittag verwenden'] && $leftChoice('2026-01-19', 'lunch') === null);
+save_blueprint_leftovers($leftDb, 1, 4, 'dinner', 1);
+check('leftovers chosen: hint naming the slot where it is cooked, which cooks double for it; choice to cook fresh',
+    $leftHints('2026-01-20', 'dinner') === ['leftovers' => 'Reste von Montag Mittag']
+    && $leftHints('2026-01-19', 'lunch') === ['cook_double' => 'Doppelte Menge für Dienstag Abend', 'slow' => 'Lange Zubereitung']
+    && $leftChoice('2026-01-20', 'dinner') === [0, 'Frisch kochen']);
+check('leftovers: no prep time in the day view',
+    !str_contains(slot_html($leftEntries(), $d('2026-01-20'), 'dinner', 'day'), 'tag-prep_time')
+    && str_contains(slot_html($leftEntries(), $d('2026-01-19'), 'lunch', 'day'), 'tag-prep_time-slow'));
+save_blueprint_slot($leftDb, 1, 5, 'lunch', $gulasch, null);     // Wed 2026-01-21
+save_blueprint_leftovers($leftDb, 1, 5, 'lunch', 1);
+save_blueprint_slot($leftDb, 1, 5, 'dinner', $gulasch, null);
+$oldLeftovers = ['leftovers' => 'Reste von Montag Mittag', 'leftovers_old' => 'Prüfen, ob noch frisch'];
+check('leftovers of leftovers: counted from where it is cooked; more than 48 hours later: check freshness',
+    $leftHints('2026-01-21', 'lunch') === ['leftovers' => 'Reste von Montag Mittag'] && $leftHints('2026-01-21', 'dinner') === $oldLeftovers
+    && str_contains(slot_html($leftEntries(), $d('2026-01-21'), 'dinner', 'day'), '<li class="hint-leftovers_old">Prüfen, ob noch frisch</li>')
+    && str_contains(slot_html($leftEntries(), $d('2026-01-21'), 'dinner', 'week'), 'hint-leftovers_old')
+    && str_contains(slot_html($leftEntries(), $d('2026-01-21'), 'dinner', 'planning'), 'hint-leftovers_old'));
+save_blueprint_leftovers($leftDb, 1, 5, 'dinner', 0);
+check('the same meal in the slot before: leftovers can be switched off',
+    $leftHints('2026-01-21', 'dinner') === ['slow' => 'Lange Zubereitung']
+    && $leftChoice('2026-01-21', 'dinner') === [1, 'Reste von Montag Mittag verwenden']);
+save_blueprint_slot($leftDb, 1, 5, 'dinner', $gulasch, null);
+save_blueprint_slot($leftDb, 1, 4, 'dinner', $salat, null);
+save_blueprint_slot($leftDb, 1, 4, 'dinner', $gulasch, null);
+check('saving the same meal keeps the choice, another meal discards it',
+    load_blueprints($leftDb)[1][5]['dinner']['use_leftovers'] === 0 && load_blueprints($leftDb)[1][4]['dinner']['use_leftovers'] === null);
+save_blueprint_slot($leftDb, 1, 4, 'lunch', $salat, null);
+save_blueprint_slot($leftDb, 1, 4, 'dinner', $salat, null);
+check('no leftovers for a meal to eat fresh', $leftChoice('2026-01-20', 'dinner') === null
+    && slot_hints($leftEntries(), $d('2026-01-20'), 'dinner') === []);
+check('database rejects a leftovers choice without a meal',
+    throws(fn() => $leftDb->exec("INSERT INTO blueprint_slot VALUES (1, 7, 'lunch', NULL, 'x', 1)"), PDOException::class));
+save_blueprint_slot($leftDb, 1, 1, 'lunch', $eintopf, null);     // Sat 2026-01-17 (and 2026-01-03, 2026-01-31)
+save_blueprint_slot($leftDb, 2, 1, 'lunch', $eintopf, null);     // Sat 2026-01-24 (and 2026-01-10)
+save_blueprint_leftovers($leftDb, 2, 1, 'lunch', 1);
+save_blueprint_slot($leftDb, 2, 1, 'dinner', $eintopf, null);
+save_blueprint_leftovers($leftDb, 2, 1, 'dinner', 1);
+check('leftovers up to 7 days before, also of leftovers and from the other week blueprint',
+    $leftHints('2026-01-24', 'lunch') === ['leftovers' => 'Reste von Samstag Mittag', 'leftovers_old' => 'Prüfen, ob noch frisch']
+    && $leftHints('2026-01-24', 'dinner') === ['leftovers' => 'Reste von Samstag Mittag', 'leftovers_old' => 'Prüfen, ob noch frisch']
+    && $leftHints('2026-01-17', 'lunch') === ['cook_double' => 'Doppelte Menge für Samstag Mittag']
+    && str_contains(hints_html(blueprint_entries(load_blueprints($leftDb), 2, $d('2026-01-24')), $d('2026-01-24'), 'dinner', 'planning'),
+        '<li class="hint-leftovers">Reste von Samstag Mittag</li>'));
+save_blueprint_slot($leftDb, 2, 1, 'lunch', null, null);
+check('no leftovers from more than 7 days before', $leftChoice('2026-01-24', 'dinner') === null
+    && $leftHints('2026-01-24', 'dinner') === []);
+save_blueprint_slot($leftDb, 2, 1, 'lunch', $eintopf, null);
+save_planning_leftovers($leftDb, $d('2026-01-24'), 'dinner', $eintopf, 0);
+save_planning_leftovers($leftDb, $d('2026-01-24'), 'dinner', $salat, 1);
+check('planning: a leftovers choice is saved for the meal planned, and is no change',
+    $leftHints('2026-01-24', 'dinner') === [] && $leftEntries()['2026-01-24']['dinner']['changed'] === false
+    && $leftEntries()['2026-01-24']['dinner']['meal_id'] === $eintopf
+    && has_planning_rows($leftDb, $d('2026-01-24')) && !has_planning_rows($leftDb, $d('2026-01-17')));
+save_planning_leftovers($leftDb, $d('2026-01-24'), 'dinner', $eintopf, 1);
+save_blueprint_leftovers($leftDb, 2, 1, 'dinner', 0);
+save_blueprint_leftovers($leftDb, 2, 1, 'lunch', 1);
+$leftSlot = fn(string $date, string $mealTime): array => $leftDb->query("SELECT meal_id, use_leftovers FROM date_slot
+    WHERE date = '$date' AND meal_time = '$mealTime' AND swap = 0")->fetch();
+complete_week($leftDb, $d('2026-01-24'));
+check('completing the planning keeps the choices of the planning and the week blueprint',
+    $leftSlot('2026-01-24', 'dinner') === ['meal_id' => $eintopf, 'use_leftovers' => 1]
+    && $leftSlot('2026-01-24', 'lunch') === ['meal_id' => $eintopf, 'use_leftovers' => 1]);
+save_date_slot($leftDb, false, $d('2026-01-24'), 'dinner', $eintopf, null);
+check('changing the slot of a date discards its leftovers choice', $leftSlot('2026-01-24', 'dinner')['use_leftovers'] === null);
 
 // Health balance (FR-35 to FR-37)
 $slot = fn(?string $proteinSource, string $childFactor = 'high_flyer', int $oilyFish = 0, string $heaviness = 'medium'): array =>
@@ -1186,6 +1266,44 @@ check('choosing the other week blueprint discards the changes',
     && str_contains($planning, 'Woche 1 · ') && str_contains($planning, 'Stattdessen Woche 2 verwenden')
     && !str_contains($planning, 'Ausgelassen</em>'));
 check('invalid week blueprint is rejected', request('POST', '/planning/blueprint', ['csrf' => $token, 'blueprint' => 3])['status'] === 400);
+request('POST', '/planning/blueprint', ['csrf' => $token, 'blueprint' => 2]);
+// Leftovers choice (FR-39): Gulasch on next Sunday lunch and Wednesday dinner.
+$sunKey = add_days($nextSat, 1)->format('Y-m-d');
+$wedKey = add_days($nextSat, 4)->format('Y-m-d');
+request('POST', '/meals/new', ['csrf' => $token] + meal_input('Gulasch', ['prep_time' => 'slow', 'leftovers' => 'reheats_well']));
+$gulaschSlot = fn(int $day, string $mealTime): array => ['csrf' => $token, 'blueprint' => 2, 'day' => $day, 'meal_time' => $mealTime];
+request('POST', '/week-blueprints/slot', $gulaschSlot(2, 'lunch') + ['type' => 'meal', 'text' => 'Gulasch']);
+request('POST', '/week-blueprints/slot', $gulaschSlot(5, 'dinner') + ['type' => 'meal', 'text' => 'Gulasch']);
+$blueprints = request('GET', '/week-blueprints')['body'];
+check('week blueprint editor: leftovers choice for the later slot of the same meal only',
+    !preg_match('~id="slot-2-2-lunch"(?:(?!</form>).)*formaction~s', $blueprints)
+    && (bool)preg_match('~id="slot-2-5-dinner".*?formaction="/week-blueprints/leftovers" name="use_leftovers"\s+value="1" '
+        . 'class="leftovers">Reste von Sonntag Mittag verwenden</button>~s', $blueprints));
+check('week blueprint editor: leftovers chosen, back at the slot',
+    redirects_to(request('POST', '/week-blueprints/leftovers', $gulaschSlot(5, 'dinner') + ['use_leftovers' => '1']),
+        '/week-blueprints#slot-2-5-dinner')
+    && str_contains($blueprints = request('GET', '/week-blueprints')['body'], 'class="leftovers">Frisch kochen</button>')
+    && str_contains($blueprints, '<li class="hint-leftovers">Reste von Sonntag Mittag</li><li class="hint-leftovers_old">Prüfen, ob noch frisch</li>')
+    && request('POST', '/week-blueprints/leftovers', $gulaschSlot(5, 'dinner') + ['use_leftovers' => '2'])['status'] === 400);
+$planning = request('GET', '/planning')['body'];
+check('Planen: leftovers hints, cook double, and in the ⋯ menu the choice to cook fresh',
+    str_contains($planning, '<li class="hint-leftovers">Reste von Sonntag Mittag</li><li class="hint-leftovers_old">Prüfen, ob noch frisch</li>')
+    && str_contains($planning, '<li class="hint-cook_double">Doppelte Menge für Mittwoch Abend</li>')
+    && (bool)preg_match('~<form method="post" action="/planning/leftovers">(?:(?!</form>).)*name="date" value="' . $wedKey
+        . '">(?:(?!</form>).)*name="planning" value="1">\s*<button type="submit" name="use_leftovers" value="0" class="leftovers">'
+        . 'Frisch kochen</button>~s', $planning)
+    && !str_contains($planning, 'Verwirft'));
+check('Planen: cooking fresh is saved, not marked as a change, but discarded with the other week blueprint',
+    redirects_to(request('POST', '/planning/leftovers', $planInput($wedKey, 'dinner') + ['use_leftovers' => '0']), '/planning')
+    && !str_contains($planning = request('GET', '/planning')['body'], 'Reste von Sonntag Mittag</li>')
+    && str_contains($planning, 'class="leftovers">Reste von Sonntag Mittag verwenden</button>')
+    && !str_contains($planning, 'getauscht') && str_contains($planning, 'Verwirft deine Änderungen dieser Woche.'));
+check('leftovers choice: only when planning, with a valid value',
+    request('POST', '/planning/leftovers', $slotInput('dinner') + ['use_leftovers' => '1'])['status'] === 400
+    && request('POST', '/planning/leftovers', $planInput($wedKey, 'dinner') + ['use_leftovers' => 'x'])['status'] === 400
+    && !str_contains(request('GET', "/?date=$wedKey")['body'], 'class="leftovers"'));
+request('POST', '/week-blueprints/slot', $gulaschSlot(2, 'lunch') + ['type' => 'meal', 'text' => '']);
+request('POST', '/week-blueprints/slot', $gulaschSlot(5, 'dinner') + ['type' => 'meal', 'text' => '']);
 request('POST', '/planning/blueprint', ['csrf' => $token, 'blueprint' => 2]);
 request('POST', '/swap/skip', $planInput($monKey, 'lunch') + ['note' => '']);
 check('no grocery list for a week not planned', redirects_to(request('GET', grocery_list_url($nextSat)), '/planning')
