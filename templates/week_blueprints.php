@@ -15,6 +15,7 @@
 <?php foreach ([1, 2] as $blueprint): ?>
     <section id="woche-<?= e($blueprint) ?>">
         <h2>Woche <?= e($blueprint) ?></h2>
+        <?= balance_html($balances[$blueprint], 3) ?>
         <?php for ($day = 1; $day <= 7; $day++): ?>
             <?php
             $weekdayName = week_day_name($day);

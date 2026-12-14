@@ -10,6 +10,7 @@
         <a href="/week?date=<?= e($weekStart->format('Y-m-d')) ?>" role="button" class="secondary outline">Zur Woche</a>
     </p>
 <?php else: ?>
+    <?= balance_html($balance, 2) ?>
     <form method="post" action="/planning/blueprint" class="blueprint-choice">
         <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
         <input type="hidden" name="blueprint" value="<?= e(3 - $week['blueprint']) ?>">

@@ -103,6 +103,10 @@ Ingredients: one row per ingredient with a name (suggestions from all ingredient
 
 Each ingredient has a checkbox; `app.js` stores the ticked `name_key`s in `sessionStorage` under the week's first date (D-49).
 
+## Health balance
+
+`balance_counts()` (`src/app.php`) counts the slots of a week per protein source of `BALANCE_RULES` and the slots without a meal; `week_slots()` takes the seven days from entries (`load_entries()` or `blueprint_entries()`). Nothing is stored. `balance_html()` shows the rules (FR-36), `blueprint_saved_text()` (`src/pages.php`) the rules not met after saving a week blueprint slot, and `balance_warnings()` the warnings at *Aus der Liste* and *Auslassen* (FR-37).
+
 ## Data model
 
 Conceptual only. The SSOT is `db/schema.sql`.
@@ -166,5 +170,5 @@ Not implemented yet. Recorded so that the design leaves room for them.
 
 - **Ingredient quantities (later):** a column on `meal_ingredient`.
 - **Ingredient notes (later):** a column on `meal_ingredient`; its primary key `(meal_id, ingredient_id)` must then allow the same ingredient with different notes.
-- **Health balance (phase 6, FR-35):** counts the protein sources of a week blueprint or of the entries of a week (FR-16; past weeks possible later). A tag that only a few meals need is a column added with a default by a migration (D-51).
+- **Health balance of past weeks or with more tags (later):** `balance_counts()` works on the entries of any week. A tag that only a few meals need is a column added with a default by a migration (D-51).
 - **More week blueprints (later):** the code assumes two (alternation, validation, editor, planning); the database already allows more (D-53).

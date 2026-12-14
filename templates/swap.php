@@ -90,9 +90,9 @@ $slotFields = '<input type="hidden" name="date" value="' . e($date->format('Y-m-
                             <strong><?= e($meal['name']) ?></strong>
                             <?= tags_html($meal) ?>
                         </span>
-                        <?php if ($meal['warning'] !== null): ?>
-                            <span class="warning"><?= e($meal['warning']) ?></span>
-                        <?php endif ?>
+                        <?php foreach ($meal['warnings'] as $mealWarning): ?>
+                            <span class="warning"><?= e($mealWarning) ?></span>
+                        <?php endforeach ?>
                     </button>
                 </li>
             <?php endforeach ?>

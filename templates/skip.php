@@ -3,9 +3,9 @@
     <h1>Auslassen</h1>
     <p><?= e(format_short_date($date) . ' · ' . MEAL_TIMES[$mealTime] . ' · ' . $entry['meal']) ?></p>
 </hgroup>
-<?php if ($warning !== null): ?>
+<?php foreach ($warnings as $warning): ?>
     <p class="warning"><?= e($warning) ?></p>
-<?php endif ?>
+<?php endforeach ?>
 <form method="post" action="/swap/skip">
     <input type="hidden" name="csrf" value="<?= e(csrf_token()) ?>">
     <input type="hidden" name="date" value="<?= e($date->format('Y-m-d')) ?>">

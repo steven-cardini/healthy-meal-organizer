@@ -114,6 +114,7 @@ function planning_page(PDO $db): never
         'week' => $week,
         'days' => week_days($start),
         'entries' => $entries,
+        'balance' => balance_counts(week_slots($entries, $start)),
         'resetWarnings' => $resetWarnings,
     ], 'planning');
 }
@@ -164,12 +165,29 @@ function week_blueprints_page(PDO $db): never
     $blueprints = load_blueprints($db);
     // Any week works for the hints, as they only depend on the day within the week.
     $weekStart = next_week_start();
+    $entries = [1 => blueprint_entries($blueprints, 1, $weekStart), 2 => blueprint_entries($blueprints, 2, $weekStart)];
     render('week_blueprints', 'Wochenvorlagen bearbeiten', [
         'blueprints' => $blueprints,
         'weekStart' => $weekStart,
-        'entries' => [1 => blueprint_entries($blueprints, 1, $weekStart), 2 => blueprint_entries($blueprints, 2, $weekStart)],
+        'entries' => $entries,
+        'balances' => array_map(fn(array $blueprintEntries): array =>
+            balance_counts(week_slots($blueprintEntries, $weekStart)), $entries),
         'meals' => list_meals($db),
     ], 'planning');
+}
+
+/** "Gespeichert.", followed by the rules week blueprint $blueprint does not meet, e.g. "Fisch 0 / 1–2 ⚠" (FR-36). */
+function blueprint_saved_text(PDO $db, int $blueprint): string
+{
+    $weekStart = next_week_start();
+    $counts = balance_counts(week_slots(blueprint_entries(load_blueprints($db), $blueprint, $weekStart), $weekStart))['counts'];
+    $texts = ['Gespeichert.'];
+    foreach ($counts as $proteinSource => $count) {
+        if (!rule_met($proteinSource, $count)) {
+            $texts[] = rule_text($proteinSource, $count) . ' ⚠';
+        }
+    }
+    return implode(' · ', $texts);
 }
 
 function save_blueprint_slot_action(PDO $db): never
@@ -188,7 +206,7 @@ function save_blueprint_slot_action(PDO $db): never
                 ['name' => $text, 'blueprint' => $blueprint, 'day' => $day, 'meal_time' => $mealTime]));
         }
         save_blueprint_slot($db, $blueprint, $day, $mealTime, $mealId, $type === 'note' && $text !== '' ? $text : null);
-        set_flash('Gespeichert.', false, $target);
+        set_flash(blueprint_saved_text($db, $blueprint), false, $target);
     } catch (UserError $e) {
         set_flash($e->getMessage(), true, $target);
     }
@@ -303,9 +321,12 @@ function swap_page(PDO $db): never
             ARRAY_FILTER_USE_BOTH) === []
         && ($ingredient === ''
             || in_array(name_key($ingredient), array_column($mealIngredients[$meal['id']] ?? [], 'name_key'), true)));
+    $slots = week_slots($entries, week_start($date));
     // Planning: the ingredients are bought for the whole week (FR-20). A swap buys them on the spot.
-    $meals = array_map(fn(array $meal): array => ['warning' => $swap ? null
-        : move_warning(['meal' => $meal['name']] + $meal, week_start($date), $date)] + $meal, $meals);
+    $meals = array_map(fn(array $meal): array => ['warnings' => array_filter([
+        $swap ? null : move_warning(['meal' => $meal['name']] + $meal, week_start($date), $date),
+        ...balance_warnings($slots, $entry['protein_source'] ?? null, $meal['protein_source']),
+    ])] + $meal, $meals);
     render('swap', $entry['meal'] === null ? 'Gericht planen' : 'Anderes Gericht', [
         'date' => $date,
         'mealTime' => $mealTime,
@@ -392,7 +413,8 @@ function swap_meal_action(PDO $db): never
 function skip_page(PDO $db): never
 {
     [$date, $mealTime, $swap] = date_slot_param($db, $_GET) ?? render_error(400, 'Ungültige Anfrage.');
-    $entry = load_week_entries($db, $date)[$date->format('Y-m-d')][$mealTime];
+    $entries = load_week_entries($db, $date);
+    $entry = $entries[$date->format('Y-m-d')][$mealTime];
     if ($entry['meal'] === null) {
         redirect(return_url($swap, $date));
     }
@@ -401,7 +423,8 @@ function skip_page(PDO $db): never
         'mealTime' => $mealTime,
         'swap' => $swap,
         'entry' => $entry,
-        'warning' => $swap ? unused_warning($entry) : null,
+        'warnings' => array_filter([$swap ? unused_warning($entry) : null,
+            ...balance_warnings(week_slots($entries, week_start($date)), $entry['protein_source'], null)]),
     ], '');
 }
 
@@ -494,7 +517,7 @@ function new_meal_target(PDO $db, array $input): ?array
         'cancel' => "/week-blueprints#$target",
         'fill' => function (PDO $db, int $id) use ($blueprint, $day, $mealTime, $target): never {
             save_blueprint_slot($db, $blueprint, $day, $mealTime, $id, null);
-            set_flash('Gespeichert.', false, $target);
+            set_flash(blueprint_saved_text($db, $blueprint), false, $target);
             redirect("/week-blueprints#$target");
         },
     ];

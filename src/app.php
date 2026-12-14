@@ -73,6 +73,9 @@ const VIEW_HINTS = [
     'planning' => ['leftovers', 'cook_double', 'advance_prep', 'slow', 'not_fresh_short', 'not_fresh_medium'],
 ];
 
+/** Health balance: [min, max] slots per week and protein source, null: no maximum (FR-35). */
+const BALANCE_RULES = ['meat' => [0, 1], 'poultry' => [1, 2], 'fish' => [1, 2], 'legumes' => [2, null]];
+
 /** Filters of the meal list in "Anderes Gericht" (FR-17). */
 const FILTER_TAGS = ['prep_time', 'protein_source'];
 
@@ -392,6 +395,95 @@ function blueprint_entries(array $blueprints, int $blueprint, DateTimeImmutable 
         }
     }
     return $entries;
+}
+
+/** Entries of the seven days of the week starting on $weekStart. $entries: see slot_html(). */
+function week_slots(array $entries, DateTimeImmutable $weekStart): array
+{
+    $slots = [];
+    foreach (week_days($weekStart) as $date) {
+        array_push($slots, ...array_values($entries[$date->format('Y-m-d')]));
+    }
+    return $slots;
+}
+
+/**
+ * Slots per protein source of BALANCE_RULES, and slots without a meal (FR-35). $slots: week_slots().
+ * @return array{counts: array<string, int>, unrated: int}
+ */
+function balance_counts(array $slots): array
+{
+    $counts = array_fill_keys(array_keys(BALANCE_RULES), 0);
+    $unrated = 0;
+    foreach ($slots as $slot) {
+        if ($slot['meal'] === null) {
+            $unrated++;
+        } elseif (isset($counts[$slot['protein_source']])) {
+            $counts[$slot['protein_source']]++;
+        }
+    }
+    return ['counts' => $counts, 'unrated' => $unrated];
+}
+
+function rule_met(string $proteinSource, int $count): bool
+{
+    [$min, $max] = BALANCE_RULES[$proteinSource];
+    return $count >= $min && ($max === null || $count <= $max);
+}
+
+/** e.g. "max. 1", "1–2", "mind. 2" */
+function rule_target(string $proteinSource): string
+{
+    [$min, $max] = BALANCE_RULES[$proteinSource];
+    return match (true) {
+        $min === 0 => "max. $max",
+        $max === null => "mind. $min",
+        default => "{$min}–{$max}",
+    };
+}
+
+/** e.g. "Fisch 0 / 1–2" */
+function rule_text(string $proteinSource, int $count): string
+{
+    return MEAL_TAGS['protein_source']['values'][$proteinSource] . " $count / " . rule_target($proteinSource);
+}
+
+/** The rules of a week, each with its count and whether it is met (FR-36). $balance: balance_counts(). $level: of the heading. */
+function balance_html(array $balance, int $level): string
+{
+    $items = '';
+    foreach ($balance['counts'] as $proteinSource => $count) {
+        $met = rule_met($proteinSource, $count);
+        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html($proteinSource)
+            . '<span>' . e(MEAL_TAGS['protein_source']['values'][$proteinSource]) . '</span>'
+            . '<span>' . e("$count / " . rule_target($proteinSource)) . '</span>'
+            . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span></li>';
+    }
+    $unrated = match ($balance['unrated']) {
+        0 => '',
+        1 => '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>',
+        default => '<p class="muted">' . e($balance['unrated']) . ' Mahlzeiten ohne Gericht nicht bewertet</p>',
+    };
+    return "<div class=\"balance\"><h$level>Ausgewogenheit</h$level><ul>$items</ul>$unrated</div>";
+}
+
+/**
+ * Warnings if a slot of the week changes from protein source $from to $to (null: no meal), for each rule whose count
+ * changes and is then not met, e.g. "Dann 2× Fleisch (max. 1)." (FR-37). $slots: week_slots().
+ * @return list<string>
+ */
+function balance_warnings(array $slots, ?string $from, ?string $to): array
+{
+    $counts = balance_counts($slots)['counts'];
+    $warnings = [];
+    foreach ($counts as $proteinSource => $count) {
+        $after = $count - ($proteinSource === $from ? 1 : 0) + ($proteinSource === $to ? 1 : 0);
+        if ($after !== $count && !rule_met($proteinSource, $after)) {
+            $warnings[] = "Dann {$after}× " . MEAL_TAGS['protein_source']['values'][$proteinSource]
+                . ' (' . rule_target($proteinSource) . ').';
+        }
+    }
+    return $warnings;
 }
 
 /** Freshness warning if the meal of $entry moves from $from to a later date after its ingredients keep (FR-20). */

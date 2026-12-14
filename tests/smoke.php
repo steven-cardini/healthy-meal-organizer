@@ -347,6 +347,34 @@ check('week blueprint editor hints: freshness, and the other week blueprint befo
     && str_contains(hints_html(blueprint_entries($hintBlueprints, 2, $d('2026-01-17')), $d('2026-01-23'), 'dinner', 'planning'),
         '<li class="hint-cook_double">Doppelte Menge für morgen Mittag</li>'));
 
+// Health balance (FR-35 to FR-37)
+$slot = fn(?string $proteinSource): array => ['meal' => $proteinSource === null ? null : 'x', 'protein_source' => $proteinSource];
+$balanceWeek = [$slot('meat'), $slot('meat'), $slot('poultry'), $slot('legumes'), $slot('egg'), $slot(null), $slot(null)];
+check('health balance: the seven days of a week', count(week_slots(blueprint_entries($hintBlueprints, 1, $d('2026-01-17')), $d('2026-01-17'))) === 14);
+check('health balance: every slot with a meal counts, also the same meal twice; slots without a meal are not rated',
+    balance_counts($balanceWeek) === ['counts' => ['meat' => 2, 'poultry' => 1, 'fish' => 0, 'legumes' => 1], 'unrated' => 2]);
+check('health balance: rules and targets', rule_met('meat', 0) && rule_met('meat', 1) && !rule_met('meat', 2)
+    && !rule_met('poultry', 0) && rule_met('poultry', 2) && !rule_met('poultry', 3) && !rule_met('legumes', 1) && rule_met('legumes', 5)
+    && rule_target('meat') === 'max. 1' && rule_target('fish') === '1–2' && rule_target('legumes') === 'mind. 2'
+    && rule_text('fish', 0) === 'Fisch 0 / 1–2');
+check('health balance: all rules with count, target and whether met; slots without a meal',
+    str_contains($balanceHtml = balance_html(balance_counts($balanceWeek), 3), '<div class="balance"><h3>Ausgewogenheit</h3><ul>'
+        . '<li class="rule-not-met"><span class="avatar tag-protein_source-meat" aria-hidden="true"></span><span>Fleisch</span>'
+        . '<span>2 / max. 1</span><span class="visually-hidden">nicht erfüllt</span></li>'
+        . '<li class="rule-met"><span class="avatar tag-protein_source-poultry" aria-hidden="true"></span><span>Geflügel</span>'
+        . '<span>1 / 1–2</span><span class="visually-hidden">erfüllt</span></li>')
+    && str_contains($balanceHtml, '<span>Hülsenfrüchte</span><span>1 / mind. 2</span>')
+    && str_contains($balanceHtml, '<p class="muted">2 Mahlzeiten ohne Gericht nicht bewertet</p>')
+    && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<h2>Ausgewogenheit</h2>')
+    && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>')
+    && !str_contains(balance_html(balance_counts([$slot('fish')]), 2), 'nicht bewertet'));
+check('health balance: warnings for each rule whose count changes and is then not met',
+    balance_warnings($balanceWeek, 'poultry', 'meat') === ['Dann 3× Fleisch (max. 1).', 'Dann 0× Geflügel (1–2).']
+    && balance_warnings($balanceWeek, 'legumes', null) === ['Dann 0× Hülsenfrüchte (mind. 2).']
+    && balance_warnings($balanceWeek, null, 'meat') === ['Dann 3× Fleisch (max. 1).']
+    && balance_warnings($balanceWeek, 'meat', 'meat') === [] && balance_warnings($balanceWeek, 'meat', 'legumes') === []
+    && balance_warnings($balanceWeek, null, 'fish') === [] && balance_warnings($balanceWeek, 'egg', null) === []);
+
 // Swaps: week Saturday 2026-01-17 to Friday 2026-01-23 (first use, Woche 1), now is its Saturday noon.
 putenv('MENUPLAN_NOW=2026-01-17 12:00');
 $swapDb = open_db("$tmp/swaps");
@@ -1016,6 +1044,12 @@ check('Planen: the next week from Woche 2 with a ⋯ menu per slot, the other we
     && str_contains($planning['body'], 'Stattdessen Woche 1 verwenden') && !str_contains($planning['body'], 'Verwirft')
     && str_contains($planning['body'], 'href="/planning/complete"') && str_contains($planning['body'], 'href="/week-blueprints"')
     && str_contains($planning['body'], 'href="/planning" aria-current="page"'));
+check('Planen: health balance of the next week at the top',
+    (bool)preg_match('~</hgroup>\s*<div class="balance"><h2>Ausgewogenheit</h2>~', $planning['body'])
+    && str_contains($planning['body'], '<span>Fleisch</span><span>1 / max. 1</span><span class="visually-hidden">erfüllt</span>')
+    && str_contains($planning['body'], '<span>Fisch</span><span>1 / 1–2</span><span class="visually-hidden">erfüllt</span>')
+    && str_contains($planning['body'], '<span>Hülsenfrüchte</span><span>0 / mind. 2</span><span class="visually-hidden">nicht erfüllt</span>')
+    && str_contains($planning['body'], '12 Mahlzeiten ohne Gericht nicht bewertet'));
 $planInput = fn(string $date, string $mealTime): array => ['csrf' => $token, 'date' => $date, 'meal_time' => $mealTime, 'planning' => 1];
 $swapPage = request('GET', swap_url('/swap', $nextSat, 'lunch', false))['body'];
 check('planning swap page: forms send planning, no warning about unused ingredients, back to Planen',
@@ -1028,6 +1062,13 @@ $nextTue = add_days($nextSat, 3);
 request('POST', '/meals/new', ['csrf' => $token] + meal_input('Fisch', ['protein_source' => 'fish', 'shelf_life' => 'short',
     'leftovers' => 'eat_fresh']) + ['advance_prep' => '1']);
 request('POST', '/week-blueprints/slot', $blueprintInput(4, 'Fisch'));
+$blueprints = request('GET', '/week-blueprints')['body'];
+check('week blueprint editor: health balance per week blueprint, rules not met in the saved message',
+    substr_count($blueprints, '<h3>Ausgewogenheit</h3>') === 2
+    && (bool)preg_match('~<h2>Woche 2</h2>\s*<div class="balance">.*?<span>Fisch</span><span>2 / 1–2</span>.*?'
+        . '11 Mahlzeiten ohne Gericht nicht bewertet~s', $blueprints)
+    && (bool)preg_match('~id="slot-2-4-lunch"(?:(?!</form>).)*<p class="flash success" role="status">'
+        . 'Gespeichert\. · Geflügel 0 / 1–2 ⚠ · Hülsenfrüchte 0 / mind\. 2 ⚠</p>~s', $blueprints));
 $freshWarning = 'Die Zutaten für Fisch halten evtl. nicht bis Dienstag.';
 check('planning: freshness hint and protein source on Planen and in the week blueprint editor, not in the day and week view',
     str_contains($planning = request('GET', '/planning')['body'], '<li class="hint-not_fresh_short">Zutaten evtl. verdorben</li>')
@@ -1039,13 +1080,20 @@ check('planning: freshness hint and protein source on Planen and in the week blu
 $listSection = fn(string $url): string => strstr(request('GET', $url)['body'], '<section id="liste">');
 check('planning: freshness warning at the meals of the list, not on the day of delivery and not when swapping',
     str_contains($listSection(swap_url('/swap', $nextTue, 'lunch', false)), '<span class="warning">' . $freshWarning . '</span>')
-    && !str_contains($listSection(swap_url('/swap', $nextSat, 'lunch', false)), 'class="warning"')
+    && !str_contains($listSection(swap_url('/swap', $nextSat, 'lunch', false)), 'halten evtl. nicht')
     && !str_contains($listSection($swapUrl('/swap', 'lunch')), 'halten evtl. nicht'));
+check('planning: health balance warning at the meals of the list whose protein source changes a count',
+    (bool)preg_match('~<strong>Pasta</strong>(?:(?!</button>).)*<span class="warning">Dann 3× Fisch \(1–2\)\.</span>\s*</button>~s',
+        $satList = $listSection(swap_url('/swap', $nextSat, 'lunch', false)))
+    && (bool)preg_match('~<strong>Rösti</strong>(?:(?!</button>).)*</span>\s*</button>~s', $satList)
+    && !preg_match('~<strong>Rösti</strong>(?:(?!</button>).)*class="warning"~s', $satList));
 check('advance preparation: reminder below the day before',
     (bool)preg_match('~<ul class="hints advance-prep" aria-label="Für morgen">\s*'
         . '<li class="hint-advance_prep">Vorarbeit für morgen Mittag: Fisch</li>\s*</ul>\s*<nav class="pager">~', request('GET', "/?date=$monKey")['body'])
     && !str_contains(request('GET', "/?date=$satKey")['body'], 'advance-prep'));
 request('POST', '/week-blueprints/slot', $blueprintInput(4, ''));
+check('planning: health balance warning when skipping',
+    str_contains(request('GET', swap_url('/swap/skip', $nextMon, 'lunch', false))['body'], '<p class="warning">Dann 0× Fisch (1–2).</p>'));
 check('the next week cannot be swapped while it is not planned',
     redirects_to(request('GET', swap_url('/swap', $nextSat, 'lunch')), "/?date=$satKey")
     && str_contains(request('GET', "/?date=$satKey")['body'], 'Diese Mahlzeit kannst du hier nicht ändern.'));
@@ -1081,7 +1129,7 @@ check('Planung abschliessen asks for confirmation', str_contains($complete, 'nic
     && str_contains($complete, 'action="/planning/complete"'));
 check('complete planning', redirects_to(request('POST', '/planning/complete', ['csrf' => $token]), '/planning')
     && str_contains($planning = request('GET', '/planning')['body'], 'Planung abgeschlossen.')
-    && str_contains($planning, 'Die nächste Woche ist geplant.') && !str_contains($planning, 'slot-menu')
+    && str_contains($planning, 'Die nächste Woche ist geplant.') && !str_contains($planning, 'slot-menu') && !str_contains($planning, 'Ausgewogenheit')
     && str_contains($planning, 'href="' . e(grocery_list_url($nextSat)) . '" role="button">Einkaufsliste</a>')
     && redirects_to(request('GET', '/planning/complete'), '/planning'));
 check('completing again is refused', redirects_to(request('POST', '/planning/complete', ['csrf' => $token]), '/planning')
