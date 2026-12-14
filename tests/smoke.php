@@ -400,25 +400,26 @@ check('health balance: rules and targets', rule_met('meat', 0) && rule_met('meat
     && rule_met('acquired_taste', 0) && !rule_met('acquired_taste', 3)
     && rule_target('acquired_taste') === 'max. 2' && rule_text('acquired_taste', 3) === 'Gewöhnungsbedürftig 3 / max. 2'
     && !rule_met('oily_fish', 0) && rule_met('oily_fish', 2) && rule_text('oily_fish', 0) === 'Fettreicher Fisch 0 / mind. 1');
-check('health balance: all rules with count, target and whether met, oily fish below fish; slots without a meal',
-    str_contains($balanceHtml = balance_html(balance_counts($balanceWeek), 3), '<div class="balance"><h3>Ausgewogenheit</h3><ul>'
-        . '<li class="rule-not-met"><span class="avatar tag-protein_source-meat" aria-hidden="true"></span><span>Fleisch</span>'
-        . '<span>2 / max. 1</span><span class="visually-hidden">nicht erfüllt</span></li>'
-        . '<li class="rule-met"><span class="avatar tag-protein_source-poultry" aria-hidden="true"></span><span>Geflügel</span>'
-        . '<span>1 / 1–2</span><span class="visually-hidden">erfüllt</span></li>')
-    && str_contains($balanceHtml, '<li class="rule-not-met"><span class="avatar tag-protein_source-fish" aria-hidden="true"></span>'
-        . '<span>Fisch</span><span>0 / 1–2</span><span class="visually-hidden">nicht erfüllt</span>'
-        . '<ul><li class="rule-not-met"><span class="avatar tag-oily_fish" aria-hidden="true"></span><span>davon fettreich</span>'
-        . '<span>0 / mind. 1</span><span class="visually-hidden">nicht erfüllt</span></li></ul></li>'
-        . '<li class="rule-not-met"><span class="avatar tag-protein_source-legumes" aria-hidden="true"></span><span>Hülsenfrüchte</span>'
-        . '<span>1 / mind. 2</span>')
-    && !str_contains($balanceHtml, 'Fettreicher Fisch')
-    && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-protein_source-dairy_cheese" aria-hidden="true"></span>'
-        . '<span>Schwere Käsegerichte</span><span>1 / max. 2</span>')
-    && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-child_factor-acquired_taste" aria-hidden="true"></span>'
-        . '<span>Gewöhnungsbedürftig</span><span>2 / max. 2</span><span class="visually-hidden">erfüllt</span></li></ul>')
-    && str_contains($balanceHtml, '<p class="muted">2 Mahlzeiten ohne Gericht nicht bewertet</p>')
-    && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<h2>Ausgewogenheit</h2>')
+$allMet = ['counts' => ['meat' => 0, 'poultry' => 1, 'fish' => 1, 'oily_fish' => 1, 'legumes' => 2, 'heavy_cheese' => 0,
+    'acquired_taste' => 0], 'unrated' => 0];
+check('health balance: number not met; those with label, count and target; the met ones by icon and count; slots without a meal',
+    str_contains($balanceHtml = balance_html(balance_counts($balanceWeek), 3), '<div class="balance"><header><h3>Ausgewogenheit</h3>'
+        . '<p class="rules-not-met">4 nicht erfüllt</p></header><ul class="rules-not-met" aria-label="Nicht erfüllt">'
+        . '<li><span class="avatar tag-protein_source-meat" aria-hidden="true"></span><span>Fleisch</span><span><b>2</b> max. 1</span></li>'
+        . '<li><span class="avatar tag-protein_source-fish" aria-hidden="true"></span><span>Fisch</span><span><b>0</b> 1–2</span></li>'
+        . '<li><span class="avatar tag-oily_fish" aria-hidden="true"></span><span>Fettreicher Fisch</span><span><b>0</b> mind. 1</span></li>'
+        . '<li><span class="avatar tag-protein_source-legumes" aria-hidden="true"></span><span>Hülsenfrüchte</span>'
+        . '<span><b>1</b> mind. 2</span></li></ul><ul class="rules-met" aria-label="Erfüllt">'
+        . '<li title="Geflügel: 1–2"><span class="avatar tag-protein_source-poultry" aria-hidden="true"></span>'
+        . '<span class="visually-hidden">Geflügel</span>1</li>'
+        . '<li title="Schwere Käsegerichte: max. 2"><span class="avatar tag-protein_source-dairy_cheese" aria-hidden="true"></span>'
+        . '<span class="visually-hidden">Schwere Käsegerichte</span>1</li>'
+        . '<li title="Gewöhnungsbedürftig: max. 2"><span class="avatar tag-child_factor-acquired_taste" aria-hidden="true"></span>'
+        . '<span class="visually-hidden">Gewöhnungsbedürftig</span>2</li></ul>'
+        . '<p class="muted">2 Mahlzeiten ohne Gericht nicht bewertet</p></div>')
+    && str_contains($allMetHtml = balance_html($allMet, 2), '<header><h2>Ausgewogenheit</h2><p class="rules-met">Alles erfüllt</p></header>'
+        . '<ul class="rules-met" aria-label="Erfüllt">')
+    && substr_count($allMetHtml, '<li title=') === count(BALANCE_RULES) && !str_contains($allMetHtml, 'rules-not-met')
     && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>')
     && !str_contains(balance_html(balance_counts([$slot('fish')]), 2), 'nicht bewertet'));
 check('health balance: warnings for each rule whose count changes and is then not met',
@@ -1107,12 +1108,11 @@ check('Planen: the next week from Woche 2 with a ⋯ menu per slot, the other we
     && str_contains($planning['body'], 'href="/planning/complete"') && str_contains($planning['body'], 'href="/week-blueprints"')
     && str_contains($planning['body'], 'href="/planning" aria-current="page"'));
 check('Planen: health balance of the next week at the top',
-    (bool)preg_match('~</hgroup>\s*<div class="balance"><h2>Ausgewogenheit</h2>~', $planning['body'])
-    && str_contains($planning['body'], '<span>Fleisch</span><span>1 / max. 1</span><span class="visually-hidden">erfüllt</span>')
-    && str_contains($planning['body'], '<span>Fisch</span><span>1 / 1–2</span><span class="visually-hidden">erfüllt</span>')
-    && str_contains($planning['body'], '<span>Hülsenfrüchte</span><span>0 / mind. 2</span><span class="visually-hidden">nicht erfüllt</span>')
-    && (bool)preg_match('~<span>Schwere Käsegerichte</span><span>\d / max\. 2</span>.*<span class="avatar tag-child_factor-acquired_taste"'
-        . ' aria-hidden="true"></span><span>Gewöhnungsbedürftig</span><span>\d / max\. 2</span>~s', $planning['body'])
+    (bool)preg_match('~</hgroup>\s*<div class="balance"><header><h2>Ausgewogenheit</h2>~', $planning['body'])
+    && str_contains($planning['body'], '<li title="Fleisch: max. 1"><span class="avatar tag-protein_source-meat" aria-hidden="true">'
+        . '</span><span class="visually-hidden">Fleisch</span>1</li>')
+    && str_contains($planning['body'], '<span class="visually-hidden">Fisch</span>1</li>')
+    && str_contains($planning['body'], '<span>Hülsenfrüchte</span><span><b>0</b> mind. 2</span>')
     && str_contains($planning['body'], '12 Mahlzeiten ohne Gericht nicht bewertet'));
 $planInput = fn(string $date, string $mealTime): array => ['csrf' => $token, 'date' => $date, 'meal_time' => $mealTime, 'planning' => 1];
 $swapPage = request('GET', swap_url('/swap', $nextSat, 'lunch', false))['body'];
@@ -1129,7 +1129,7 @@ request('POST', '/week-blueprints/slot', $blueprintInput(4, 'Fisch'));
 $blueprints = request('GET', '/week-blueprints')['body'];
 check('week blueprint editor: health balance per week blueprint, rules not met in the saved message',
     substr_count($blueprints, '<h3>Ausgewogenheit</h3>') === 2
-    && (bool)preg_match('~<h2>Woche 2</h2>\s*<div class="balance">.*?<span>Fisch</span><span>2 / 1–2</span>.*?'
+    && (bool)preg_match('~<h2>Woche 2</h2>\s*<div class="balance">.*?<span class="visually-hidden">Fisch</span>2</li>.*?'
         . '11 Mahlzeiten ohne Gericht nicht bewertet~s', $blueprints)
     && (bool)preg_match('~id="slot-2-4-lunch"(?:(?!</form>).)*<p class="flash success" role="status">'
         . 'Gespeichert\. · Geflügel 0 / 1–2 ⚠ · Fettreicher Fisch 0 / mind\. 1 ⚠ · Hülsenfrüchte 0 / mind\. 2 ⚠</p>~s', $blueprints));

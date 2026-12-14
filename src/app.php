@@ -76,13 +76,13 @@ const VIEW_HINTS = [
 
 /**
  * Health balance (FR-35): rule => slots per week with all values of "where" (tag or MEAL_FLAGS column => value), min and
- * max (null: none). Optional: "label" (default: of the first value), "sub_label": shown below the rule before (FR-36).
+ * max (null: none). Optional: "label" (default: of the first value).
  */
 const BALANCE_RULES = [
     'meat' => ['where' => ['protein_source' => 'meat'], 'min' => 0, 'max' => 1],
     'poultry' => ['where' => ['protein_source' => 'poultry'], 'min' => 1, 'max' => 2],
     'fish' => ['where' => ['protein_source' => 'fish'], 'min' => 1, 'max' => 2],
-    'oily_fish' => ['where' => ['oily_fish' => 1], 'min' => 1, 'max' => null, 'sub_label' => 'davon fettreich'],
+    'oily_fish' => ['where' => ['oily_fish' => 1], 'min' => 1, 'max' => null],
     'legumes' => ['where' => ['protein_source' => 'legumes'], 'min' => 2, 'max' => null],
     'heavy_cheese' => ['where' => ['protein_source' => 'dairy_cheese', 'heaviness' => 'heavy'], 'min' => 0, 'max' => 2,
         'label' => 'Schwere Käsegerichte'],
@@ -499,31 +499,35 @@ function rule_text(string $rule, int $count): string
     return rule_label($rule) . " $count / " . rule_target($rule);
 }
 
-/** The rules of a week, each with its count and whether it is met (FR-36). $balance: balance_counts(). $level: of the heading. */
+/**
+ * The rules of a week (FR-36): how many are not met; those with label, count and target; the met ones by icon and count.
+ * $balance: balance_counts(). $level: of the heading.
+ */
 function balance_html(array $balance, int $level): string
 {
-    $items = [];
+    $notMet = '';
+    $notMetCount = 0;
+    $met = '';
     foreach ($balance['counts'] as $rule => $count) {
-        $met = rule_met($rule, $count);
-        $subLabel = BALANCE_RULES[$rule]['sub_label'] ?? null;
-        $item = '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html(...rule_icon($rule))
-            . '<span>' . e($subLabel ?? rule_label($rule)) . '</span>'
-            . '<span>' . e("$count / " . rule_target($rule)) . '</span>'
-            . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span>';
-        if ($subLabel === null) {
-            $items[] = ['item' => $item, 'sub_items' => ''];
+        $label = e(rule_label($rule));
+        $target = e(rule_target($rule));
+        if (rule_met($rule, $count)) {
+            $met .= "<li title=\"$label: $target\">" . avatar_html(...rule_icon($rule))
+                . "<span class=\"visually-hidden\">$label</span>$count</li>";
         } else {
-            $items[array_key_last($items)]['sub_items'] .= "$item</li>";
+            $notMetCount++;
+            $notMet .= '<li>' . avatar_html(...rule_icon($rule)) . "<span>$label</span><span><b>$count</b> $target</span></li>";
         }
     }
-    $items = implode('', array_map(fn(array $item): string =>
-        $item['item'] . ($item['sub_items'] === '' ? '' : "<ul>{$item['sub_items']}</ul>") . '</li>', $items));
+    $summary = $notMetCount === 0 ? '<p class="rules-met">Alles erfüllt</p>' : "<p class=\"rules-not-met\">$notMetCount nicht erfüllt</p>";
+    $lists = ($notMet === '' ? '' : "<ul class=\"rules-not-met\" aria-label=\"Nicht erfüllt\">$notMet</ul>")
+        . ($met === '' ? '' : "<ul class=\"rules-met\" aria-label=\"Erfüllt\">$met</ul>");
     $unrated = match ($balance['unrated']) {
         0 => '',
         1 => '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>',
         default => '<p class="muted">' . e($balance['unrated']) . ' Mahlzeiten ohne Gericht nicht bewertet</p>',
     };
-    return "<div class=\"balance\"><h$level>Ausgewogenheit</h$level><ul>$items</ul>$unrated</div>";
+    return "<div class=\"balance\"><header><h$level>Ausgewogenheit</h$level>$summary</header>$lists$unrated</div>";
 }
 
 /**
