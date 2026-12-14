@@ -36,6 +36,7 @@ Code and docs use the English term, the UI uses the German term. Phase: when the
 | Vegetable level     | Gemüse             | `vegetable_level`    | Whether a meal contains enough vegetables. | 2 |
 | Advance preparation | Vorarbeit nötig    | `advance_prep`       | A meal needs work hours or a day before cooking it, e.g. a dough. Yes/no, default no. | 2 |
 | Oily fish           | Fettreicher Fisch  | `oily_fish`          | A fish meal with oily fish, e.g. salmon. Yes/no, default no. | 6 |
+| Lean fish           | Magerer Fisch      | `lean_fish`          | A fish meal without *Fettreicher Fisch*. Rule of the health balance (FR-35). | 6 |
 | Heavy cheese meal   | Schwere Käsegerichte | `heavy_cheese`     | A meal with *Milchprodukte/Käse* and *Bekömmlichkeit* *Schwer*, e.g. raclette. Rule of the health balance (FR-35). | 6 |
 | Hint                | –                  | `slot_hints`         | Short note below a meal, e.g. "Rohkost dazu". Which hints a view shows: `VIEW_HINTS`. | 2 |
 | Summary tags        | –                  | `SUMMARY_TAGS`       | Tags shown in the day view and the meal list: protein source, prep time, kid suitability. The meal list and the swap choices also show *Vorarbeit nötig* if set (FR-15). | 2 |

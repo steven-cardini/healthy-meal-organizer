@@ -76,17 +76,23 @@ const VIEW_HINTS = [
 
 /**
  * Health balance (FR-35): rule => slots per week with all values of "where" (tag or MEAL_FLAGS column => value), min and
- * max (null: none). Optional: "label" (default: of the first value).
+ * max (null: none), and the reason shown if not met (FR-36). Optional: "label" (default: of the first value).
  */
 const BALANCE_RULES = [
-    'meat' => ['where' => ['protein_source' => 'meat'], 'min' => 0, 'max' => 1],
-    'poultry' => ['where' => ['protein_source' => 'poultry'], 'min' => 1, 'max' => 2],
-    'fish' => ['where' => ['protein_source' => 'fish'], 'min' => 1, 'max' => 2],
-    'oily_fish' => ['where' => ['oily_fish' => 1], 'min' => 1, 'max' => null],
-    'legumes' => ['where' => ['protein_source' => 'legumes'], 'min' => 2, 'max' => null],
-    'heavy_cheese' => ['where' => ['protein_source' => 'dairy_cheese', 'heaviness' => 'heavy'], 'min' => 0, 'max' => 2,
-        'label' => 'Schwere Käsegerichte'],
-    'acquired_taste' => ['where' => ['child_factor' => 'acquired_taste'], 'min' => 0, 'max' => 2],
+    'meat' => ['where' => ['protein_source' => 'meat'], 'min' => 0, 'max' => 1,
+        'reason' => 'Viel rotes und verarbeitetes Fleisch erhöht das Risiko für Darmkrebs und Herz-Kreislauf-Krankheiten.'],
+    'poultry' => ['where' => ['protein_source' => 'poultry'], 'min' => 1, 'max' => 2,
+        'reason' => 'Liefert Eiweiss und Eisen für die Kinder. Mit Fleisch zusammen höchstens 3× pro Woche.'],
+    'oily_fish' => ['where' => ['oily_fish' => 1], 'min' => 1, 'max' => 2,
+        'reason' => 'Liefert Omega-3 (DHA) für Gehirn und Augen, auch fürs Baby über die Muttermilch. Höchstens 2× wegen Schadstoffen.'],
+    'lean_fish' => ['where' => ['protein_source' => 'fish', 'oily_fish' => 0], 'min' => 0, 'max' => 1,
+        'label' => 'Magerer Fisch', 'reason' => 'Hat kaum Omega-3, fettreicher Fisch ist die bessere Wahl.'],
+    'legumes' => ['where' => ['protein_source' => 'legumes'], 'min' => 2, 'max' => null,
+        'reason' => 'Liefern Eiweiss, Ballaststoffe und Eisen, ein guter Ersatz für Fleisch.'],
+    'heavy_cheese' => ['where' => ['protein_source' => 'dairy_cheese', 'heaviness' => 'heavy'], 'min' => 0, 'max' => 3,
+        'label' => 'Schwere Käsegerichte', 'reason' => 'Viel Salz und gesättigte Fette.'],
+    'acquired_taste' => ['where' => ['child_factor' => 'acquired_taste'], 'min' => 0, 'max' => 2,
+        'reason' => 'Kinder lernen Neues durch Wiederholung, zu viel auf einmal frustriert sie.'],
 ];
 
 /** Filters of the meal list in "Anderes Gericht" (FR-17). */
@@ -500,8 +506,8 @@ function rule_text(string $rule, int $count): string
 }
 
 /**
- * The rules of a week (FR-36): how many are not met; those with label, count and target; the met ones by icon and count.
- * $balance: balance_counts(). $level: of the heading.
+ * The rules of a week (FR-36): how many are not met; those with label, count, target and reason to open; the met ones
+ * with a minimum by icon and count. $balance: balance_counts(). $level: of the heading.
  */
 function balance_html(array $balance, int $level): string
 {
@@ -511,12 +517,14 @@ function balance_html(array $balance, int $level): string
     foreach ($balance['counts'] as $rule => $count) {
         $label = e(rule_label($rule));
         $target = e(rule_target($rule));
-        if (rule_met($rule, $count)) {
+        if (!rule_met($rule, $count)) {
+            $notMetCount++;
+            $notMet .= '<li><details><summary>' . avatar_html(...rule_icon($rule))
+                . "<span>$label</span><span><b>$count</b> $target</span></summary><p>" . e(BALANCE_RULES[$rule]['reason'])
+                . '</p></details></li>';
+        } elseif (BALANCE_RULES[$rule]['min'] > 0) {
             $met .= "<li title=\"$label: $target\">" . avatar_html(...rule_icon($rule))
                 . "<span class=\"visually-hidden\">$label</span>$count</li>";
-        } else {
-            $notMetCount++;
-            $notMet .= '<li>' . avatar_html(...rule_icon($rule)) . "<span>$label</span><span><b>$count</b> $target</span></li>";
         }
     }
     $summary = $notMetCount === 0 ? '<p class="rules-met">Alles erfüllt</p>' : "<p class=\"rules-not-met\">$notMetCount nicht erfüllt</p>";

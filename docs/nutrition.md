@@ -5,7 +5,7 @@ Review of the nutrition rules ([requirements.md](requirements.md#health-balance)
 ## Confirmed
 
 - Protein rules (FR-35): meat at most 1, poultry 1–2 (together at most 3), legumes at least 2 match the Swiss recommendations, and are stricter on legumes. Counting processed meat as `meat` is right.
-- Fish 1–2 a week is an SGE recommendation, not only a household rule ([SRF](#sources), [SGE](#sources)).
+- Fish 1–2 a week is an SGE recommendation, not only a household rule ([SRF](#sources), [SGE](#sources)). The household allows up to 3 (D-62).
 - Leftovers count twice (D-57); *Baukasten* (`deconstructed`); warnings never block.
 
 ## Proposals
@@ -16,7 +16,7 @@ Ordered by benefit.
 
 - One fish meal a week should be oily fish (salmon, trout, herring, mackerel, sardines): omega-3 (DHA) for children and, through breast milk, for infants.
 - Large predatory fish (swordfish, shark, marlin) should be avoided while breastfeeding and by small children, tuna limited, due to methylmercury ([BfR](#sources), [AGES](#sources)).
-- **Decided** (FR-35, FR-38, D-59): a switch *Fettreicher Fisch* for fish meals, default no, with the advice in the meal form, and a balance rule *Fettreicher Fisch* at least 1.
+- **Decided** (FR-35, FR-38, D-59): a switch *Fettreicher Fisch* for fish meals, default no, with the advice in the meal form, and a balance rule *Fettreicher Fisch* at least 1. Since D-62: *Fettreicher Fisch* 1–2 and *Magerer Fisch* at most 1, no rule for all fish.
 
 ### N-2 Getting used to a taste
 
@@ -43,7 +43,7 @@ Ordered by benefit.
 ### N-6 Cheese-heavy main meals
 
 - Raclette, fondue, Älplermagronen or *Käseschnitte* pass every rule, but are high in salt and saturated fat.
-- **Decided** (FR-35, D-58, D-60): a balance rule *Schwere Käsegerichte* (*Milchprodukte/Käse* with *Bekömmlichkeit* *Schwer*) at most 2. Light dishes (e.g. quark) do not count.
+- **Decided** (FR-35, D-58, D-60): a balance rule *Schwere Käsegerichte* (*Milchprodukte/Käse* with *Bekömmlichkeit* *Schwer*) at most 2, since D-62 at most 3. Light dishes (e.g. quark) do not count.
 
 ### N-7 Variety and joy
 

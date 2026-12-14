@@ -1248,23 +1248,63 @@ ul.rules-not-met + ul {
 }
 
 ul.rules-not-met li {
-    gap: 0.625rem;
+    display: block;
     padding: 0.25rem 0.75rem 0.25rem 0.25rem;
     border-radius: 1.25rem;
     background-color: color-mix(in srgb, #e8a317 18%, transparent);
     font-weight: 600;
 }
 
-ul.rules-not-met li > span:nth-child(2) {
+/* Tap shows the reason (FR-36) */
+ul.rules-not-met details {
+    --pico-accordion-close-summary-color: var(--pico-color);
+    --pico-accordion-open-summary-color: var(--pico-color);
+    --pico-accordion-active-summary-color: var(--pico-color);
+    margin: 0;
+}
+
+ul.rules-not-met summary {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    margin: 0;
+    line-height: inherit;
+}
+
+ul.rules-not-met summary::after {
+    width: auto;
+    height: auto;
+    margin: 0;
+    float: none;
+    transform: none;
+    background-image: none;
+    content: "\24D8" / "";
+    color: var(--pico-muted-color);
+    font-size: 1.125rem;
+}
+
+ul.rules-not-met summary:focus-visible:not([role]) {
+    outline-offset: 0;
+    border-radius: 1rem;
+    color: inherit;
+}
+
+ul.rules-not-met summary > span:nth-child(2) {
     flex: 1;
     min-width: 0;
     hyphens: auto;
 }
 
-ul.rules-not-met li > span:nth-child(3) {
+ul.rules-not-met summary > span:nth-child(3) {
     color: var(--pico-muted-color);
     font-size: 0.75rem;
     white-space: nowrap;
+}
+
+ul.rules-not-met details p {
+    margin: 0.25rem 0 0.5rem 2.625rem;
+    font-size: 0.875rem;
+    font-weight: 400;
 }
 
 ul.rules-not-met b {
