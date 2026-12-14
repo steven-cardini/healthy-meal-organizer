@@ -48,11 +48,11 @@
                             </fieldset>
                             <?php if (($slot['meal'] ?? null) !== null): ?>
                                 <?= tags_html($slot, ['protein_source']) . hints_html($entries[$blueprint], $date, $mealTime, 'planning') ?>
-                                <?php $leftoversChoice = leftovers_choice($entries[$blueprint], $date, $mealTime) ?>
-                                <?php if ($leftoversChoice !== null): ?>
+                                <?php $reuseChoice = reuse_choice($entries[$blueprint], $date, $mealTime) ?>
+                                <?php if ($reuseChoice !== null): ?>
                                     <div class="slot-actions">
-                                        <button type="submit" formaction="/week-blueprints/leftovers" name="use_leftovers"
-                                                value="<?= e($leftoversChoice[0]) ?>" class="leftovers"><?= e($leftoversChoice[1]) ?></button>
+                                        <button type="submit" formaction="/week-blueprints/reuse" name="reuse"
+                                                value="<?= e($reuseChoice[0]) ?>" class="reuse"><?= e($reuseChoice[1]) ?></button>
                                     </div>
                                 <?php endif ?>
                             <?php endif ?>

@@ -33,7 +33,7 @@ Code and docs use the English term, the UI uses the German term. Phase: when the
 | Kid suitability     | Kindertauglichkeit | `child_factor`       | How the children accept a meal. | 2 |
 | Shelf life          | Haltbarkeit        | `shelf_life`         | How long the uncooked ingredients keep after delivery. | 2 |
 | Leftovers           | Reste              | `leftovers`          | Whether the cooked meal reheats well the next day. | 2 |
-| Leftovers choice    | Reste von … verwenden / Frisch kochen | `use_leftovers` | Whether a slot eats the leftovers of the same meal cooked earlier, or cooks it fresh (FR-39). | 4 |
+| Re-use              | Reste / Vorbereitetes von … verwenden, Frisch kochen | `reuse` | Whether a slot re-uses the same meal cooked earlier: reheats it (*Reste*, `reheats_well`) or uses a prepared part, e.g. a dough (*Vorbereitetes*, `eat_fresh`); or cooks it fresh (FR-39). | 4 |
 | Vegetable level     | Gemüse             | `vegetable_level`    | Whether a meal contains enough vegetables. | 2 |
 | Advance preparation | Vorarbeit nötig    | `advance_prep`       | A meal needs work hours or a day before cooking it, e.g. a dough. Yes/no, default no. | 2 |
 | Oily fish           | Fettreicher Fisch  | `oily_fish`          | A fish meal with oily fish, e.g. salmon. Yes/no, default no. | 6 |

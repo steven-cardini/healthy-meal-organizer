@@ -29,7 +29,7 @@
             $swap = true;
             $menuLabel = "Mehr zum $label";
             $resetWarning = $resetWarnings[$mealTime] ?? null;
-            $leftoversChoice = null;
+            $reuseChoice = null;
             require __DIR__ . '/slot_menu.php';
             ?>
         <?php endif ?>

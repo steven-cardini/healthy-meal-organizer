@@ -123,28 +123,28 @@ function planning_page(PDO $db): never
 /** load_entries() from $from to $to, with the days around them that the hints need (slot_html()). */
 function load_hint_entries(PDO $db, DateTimeImmutable $from, DateTimeImmutable $to): array
 {
-    return load_entries($db, add_days($from, -2 * LEFTOVERS_DAYS), add_days($to, LEFTOVERS_DAYS));
+    return load_entries($db, add_days($from, -2 * REUSE_DAYS), add_days($to, REUSE_DAYS));
 }
 
-/** *Reste von … verwenden* / *Frisch kochen* when planning (FR-39). */
-function planning_leftovers_action(PDO $db): never
+/** *Reste / Vorbereitetes von … verwenden* or *Frisch kochen* when planning (FR-39). */
+function planning_reuse_action(PDO $db): never
 {
     [$date, $mealTime, $swap] = date_slot_param($db, $_POST) ?? render_error(400, 'Ungültige Anfrage.');
     if ($swap) {
         render_error(400, 'Ungültige Anfrage.');
     }
-    $useLeftovers = use_leftovers_param();
+    $reuse = reuse_param();
     $mealId = load_week_entries($db, $date)[$date->format('Y-m-d')][$mealTime]['meal_id'];
     if ($mealId !== null) {
-        save_planning_leftovers($db, $date, $mealTime, $mealId, $useLeftovers);
+        save_planning_reuse($db, $date, $mealTime, $mealId, $reuse);
     }
     redirect('/planning');
 }
 
-/** The POST field use_leftovers: 0 or 1, otherwise 400. */
-function use_leftovers_param(): int
+/** The POST field reuse: 0 or 1, otherwise 400. */
+function reuse_param(): int
 {
-    $value = filter_var($_POST['use_leftovers'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
+    $value = filter_var($_POST['reuse'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => 1]]);
     return $value === false ? render_error(400, 'Ungültige Anfrage.') : $value;
 }
 
@@ -242,11 +242,11 @@ function save_blueprint_slot_action(PDO $db): never
     redirect("/week-blueprints#$target");
 }
 
-/** *Reste von … verwenden* / *Frisch kochen* in the week blueprint editor (FR-39). */
-function blueprint_leftovers_action(PDO $db): never
+/** *Reste / Vorbereitetes von … verwenden* or *Frisch kochen* in the week blueprint editor (FR-39). */
+function blueprint_reuse_action(PDO $db): never
 {
     [$blueprint, $day, $mealTime] = blueprint_slot_param($_POST) ?? render_error(400, 'Ungültige Anfrage.');
-    save_blueprint_leftovers($db, $blueprint, $day, $mealTime, use_leftovers_param());
+    save_blueprint_reuse($db, $blueprint, $day, $mealTime, reuse_param());
     redirect("/week-blueprints#slot-$blueprint-$day-$mealTime");
 }
 

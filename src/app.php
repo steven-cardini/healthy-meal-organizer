@@ -8,7 +8,7 @@ require __DIR__ . '/pages.php';
 
 const ROOT_DIR = __DIR__ . '/..';
 /** Same as PRAGMA user_version in db/schema.sql. */
-const SCHEMA_VERSION = 4;
+const SCHEMA_VERSION = 5;
 const SESSION_LIFETIME = 180 * 86400;
 const MAX_TEXT_LENGTH = 100;
 const MEAL_TIMES = ['lunch' => 'Mittagessen', 'dinner' => 'Abendessen'];
@@ -68,14 +68,14 @@ const SUMMARY_TAGS = ['protein_source', 'prep_time', 'child_factor'];
 /** Hint kinds (slot_hints()) per view: for cooking (day), looking ahead (week), deciding (planning, week blueprint editor). FR-14. */
 const VIEW_HINTS = [
     // Without "slow": the prep time tag already says it.
-    'day' => ['leftovers', 'leftovers_old', 'cook_double', 'advance_prep', 'side_dish', 'raw_veggies_needed', 'familiar_side'],
-    'week' => ['leftovers', 'leftovers_old', 'cook_double', 'advance_prep', 'slow'],
-    'planning' => ['leftovers', 'leftovers_old', 'cook_double', 'advance_prep', 'slow', 'acquired_taste_twice', 'heavy_dinner',
-        'not_fresh_short', 'not_fresh_medium'],
+    'day' => ['leftovers', 'prepared', 'reuse_old', 'cook_double', 'advance_prep', 'side_dish', 'raw_veggies_needed', 'familiar_side'],
+    'week' => ['leftovers', 'prepared', 'reuse_old', 'cook_double', 'advance_prep', 'slow'],
+    'planning' => ['leftovers', 'prepared', 'reuse_old', 'cook_double', 'advance_prep', 'slow', 'acquired_taste_twice',
+        'heavy_dinner', 'not_fresh_short', 'not_fresh_medium'],
 ];
 
-/** A chosen leftovers slot takes the same meal from at most this many days before (FR-39). */
-const LEFTOVERS_DAYS = 7;
+/** A slot chosen to re-use takes the same meal from at most this many days before (FR-39). */
+const REUSE_DAYS = 7;
 
 /**
  * Health balance (FR-35): rule => slots per week with all values of "where" (tag or MEAL_FLAGS column => value), min and
@@ -280,8 +280,8 @@ function asset_url(string $path): string
 
 /**
  * HTML for a slot in $view (a key of VIEW_HINTS), without hints once past. $entries: see load_entries(), including
- * 2 × LEFTOVERS_DAYS before and LEFTOVERS_DAYS after, so that leftovers of leftovers are found (leftovers_from()).
- * The day view adds the protein avatar and SUMMARY_TAGS (without the prep time for leftovers, FR-39), the planning
+ * 2 × REUSE_DAYS before and REUSE_DAYS after, so that a re-use of a re-use is found (reuse_from()).
+ * The day view adds the protein avatar and SUMMARY_TAGS (without the prep time for a re-use, FR-39), the planning
  * view the protein source (docs/decisions.md D-25).
  */
 function slot_html(array $entries, DateTimeImmutable $date, string $mealTime, string $view): string
@@ -301,7 +301,7 @@ function slot_html(array $entries, DateTimeImmutable $date, string $mealTime, st
     $hints = is_past($date, $mealTime) ? '' : hints_html($entries, $date, $mealTime, $view);
     return match ($view) {
         'day' => '<div class="meal">' . avatar_html($entry['protein_source']) . '<div>' . $name
-            . tags_html($entry, leftovers_from($entries, $date, $mealTime) === null ? SUMMARY_TAGS
+            . tags_html($entry, reuse_from($entries, $date, $mealTime) === null ? SUMMARY_TAGS
                 : array_values(array_diff(SUMMARY_TAGS, ['prep_time'])), false) . '</div>' . $hints . '</div>',
         'planning' => $name . tags_html($entry, ['protein_source']) . $hints,
         default => $name . $hints,
@@ -356,24 +356,26 @@ function tag_class(string $tag, string $value): string
 function slot_hints(array $entries, DateTimeImmutable $date, string $mealTime): array
 {
     $entry = $entries[$date->format('Y-m-d')][$mealTime];
-    // Leftovers: the meal is already cooked, only what is prepared fresh is left.
-    $cooked = leftovers_from($entries, $date, $mealTime);
-    $leftovers = $cooked !== null;
-    $for = $leftovers ? null : leftovers_for($entries, $date, $mealTime);
+    // A re-use is faster; leftovers are already cooked, so only what is prepared fresh is left.
+    $cooked = reuse_from($entries, $date, $mealTime);
+    $reused = $cooked !== null;
+    $leftovers = $reused && $entry['leftovers'] === 'reheats_well';
+    $for = $reused ? null : reuse_for($entries, $date, $mealTime);
     $hints = match (true) {
-        $cooked == previous_slot($date, $mealTime) => ['leftovers' => $mealTime === 'dinner' ? 'Reste vom Mittagessen' : 'Reste vom Vorabend'],
+        $leftovers && $cooked == previous_slot($date, $mealTime) => ['leftovers' => $mealTime === 'dinner' ? 'Reste vom Mittagessen' : 'Reste vom Vorabend'],
         $leftovers => ['leftovers' => 'Reste von ' . slot_name(...$cooked)],
+        $reused => ['prepared' => 'Vorbereitetes von ' . slot_name(...$cooked)],
         $for == next_slot($date, $mealTime) => ['cook_double' => 'Doppelte Menge für ' . ($mealTime === 'lunch' ? 'den Abend' : 'morgen Mittag')],
         $for !== null => ['cook_double' => 'Doppelte Menge für ' . slot_name(...$for)],
         default => [],
     };
-    if ($leftovers && [$date, $mealTime === 'dinner'] > [add_days($cooked[0], 2), $cooked[1] === 'dinner']) {
-        $hints['leftovers_old'] = 'Prüfen, ob noch frisch';
+    if ($reused && [$date, $mealTime === 'dinner'] > [add_days($cooked[0], 2), $cooked[1] === 'dinner']) {
+        $hints['reuse_old'] = 'Prüfen, ob noch frisch';
     }
-    if (!$leftovers && $entry['advance_prep'] === 1) {
+    if (!$reused && $entry['advance_prep'] === 1) {
         $hints['advance_prep'] = MEAL_FLAGS['advance_prep'];
     }
-    if (!$leftovers && $entry['prep_time'] === 'slow') {
+    if (!$reused && $entry['prep_time'] === 'slow') {
         $hints['slow'] = 'Lange Zubereitung';
     }
     if ($entry['vegetable_level'] === 'raw_veggies_needed' || (!$leftovers && $entry['vegetable_level'] === 'side_dish')) {
@@ -397,21 +399,22 @@ function slot_hints(array $entries, DateTimeImmutable $date, string $mealTime): 
 }
 
 /**
- * [date, meal_time] of the slot where the meal of a slot is cooked if it is eaten there as leftovers, otherwise null
- * (FR-39). Leftovers: a `reheats_well` meal, with use_leftovers null and the same meal in the slot before, or with
- * use_leftovers 1 and the same meal in an earlier slot up to LEFTOVERS_DAYS before; the nearest such slot may again
- * have leftovers. $entries: see slot_html(); slots before them count as cooked.
+ * [date, meal_time] of the slot where the meal of a slot is cooked first if the slot re-uses it, otherwise null (FR-39):
+ * with reuse 1 and the same meal in an earlier slot up to REUSE_DAYS before, or for a `reheats_well` meal (leftovers)
+ * also with reuse null and the same meal in the slot before. The nearest such slot may again re-use it.
+ * $entries: see slot_html(); slots before them count as cooked.
  */
-function leftovers_from(array $entries, DateTimeImmutable $date, string $mealTime): ?array
+function reuse_from(array $entries, DateTimeImmutable $date, string $mealTime): ?array
 {
     $entry = $entries[$date->format('Y-m-d')][$mealTime];
-    if ($entry['meal_id'] === null || $entry['leftovers'] !== 'reheats_well') {
+    if ($entry['meal_id'] === null) {
         return null;
     }
+    $automatic = $entry['leftovers'] === 'reheats_well';
     $cooked = $slot = [$date, $mealTime];
-    $useLeftovers = $entry['use_leftovers'] ?? null;
+    $reuse = $entry['reuse'] ?? null;
     // $i: slots back from $cooked.
-    for ($i = 0; $i < 2 * LEFTOVERS_DAYS && $useLeftovers !== 0 && ($useLeftovers === 1 || $i === 0); $i++) {
+    for ($i = 0; $i < 2 * REUSE_DAYS && ($reuse === 1 || ($reuse === null && $automatic && $i === 0)); $i++) {
         $slot = previous_slot(...$slot);
         $previous = $entries[$slot[0]->format('Y-m-d')][$slot[1]] ?? null;
         if ($previous === null) {
@@ -419,25 +422,25 @@ function leftovers_from(array $entries, DateTimeImmutable $date, string $mealTim
         }
         if ($previous['meal_id'] === $entry['meal_id']) {
             $cooked = $slot;
-            $useLeftovers = $previous['use_leftovers'] ?? null;
+            $reuse = $previous['reuse'] ?? null;
             $i = -1;
         }
     }
     return $cooked == [$date, $mealTime] ? null : $cooked;
 }
 
-/** [date, meal_time] of the first later slot with leftovers of the meal cooked in a slot, or null (FR-39). $entries: see slot_html(). */
-function leftovers_for(array $entries, DateTimeImmutable $date, string $mealTime): ?array
+/** [date, meal_time] of the first later slot that re-uses the meal cooked in a slot, or null (FR-39). $entries: see slot_html(). */
+function reuse_for(array $entries, DateTimeImmutable $date, string $mealTime): ?array
 {
     $mealId = $entries[$date->format('Y-m-d')][$mealTime]['meal_id'];
     $slot = [$date, $mealTime];
-    for ($i = 0; $i < 2 * LEFTOVERS_DAYS; $i++) {
+    for ($i = 0; $i < 2 * REUSE_DAYS; $i++) {
         $slot = next_slot(...$slot);
         $next = $entries[$slot[0]->format('Y-m-d')][$slot[1]] ?? null;
         if ($next === null) {
             break;
         }
-        if ($next['meal_id'] === $mealId && leftovers_from($entries, ...$slot) == [$date, $mealTime]) {
+        if ($next['meal_id'] === $mealId && reuse_from($entries, ...$slot) == [$date, $mealTime]) {
             return $slot;
         }
     }
@@ -445,17 +448,18 @@ function leftovers_for(array $entries, DateTimeImmutable $date, string $mealTime
 }
 
 /**
- * The leftovers choice a slot offers (FR-39): [use_leftovers to save, button label], or null if its meal cannot be
- * leftovers. $entries: see slot_html().
+ * The re-use choice a slot offers (FR-39): [reuse to save, button label], or null if no earlier slot has its meal.
+ * $entries: see slot_html().
  */
-function leftovers_choice(array $entries, DateTimeImmutable $date, string $mealTime): ?array
+function reuse_choice(array $entries, DateTimeImmutable $date, string $mealTime): ?array
 {
-    if (leftovers_from($entries, $date, $mealTime) !== null) {
+    if (reuse_from($entries, $date, $mealTime) !== null) {
         return [0, 'Frisch kochen'];
     }
-    $entries[$date->format('Y-m-d')][$mealTime]['use_leftovers'] = 1;
-    $cooked = leftovers_from($entries, $date, $mealTime);
-    return $cooked === null ? null : [1, 'Reste von ' . slot_name(...$cooked) . ' verwenden'];
+    $entries[$date->format('Y-m-d')][$mealTime]['reuse'] = 1;
+    $cooked = reuse_from($entries, $date, $mealTime);
+    return $cooked === null ? null : [1, ($entries[$date->format('Y-m-d')][$mealTime]['leftovers'] === 'reheats_well'
+        ? 'Reste' : 'Vorbereitetes') . ' von ' . slot_name(...$cooked) . ' verwenden'];
 }
 
 /** Meal time of the next meal to cook on $date: the first slot with a meal that is not past (FR-29). */
@@ -490,7 +494,7 @@ function advance_prep_reminders(array $entries, DateTimeImmutable $date): array
 function blueprint_entries(array $blueprints, int $blueprint, DateTimeImmutable $weekStart): array
 {
     $entries = [];
-    for ($i = -2 * LEFTOVERS_DAYS; $i <= 6 + LEFTOVERS_DAYS; $i++) {
+    for ($i = -2 * REUSE_DAYS; $i <= 6 + REUSE_DAYS; $i++) {
         $date = add_days($weekStart, $i);
         $source = (int)floor($i / 7) % 2 === 0 ? $blueprint : 3 - $blueprint;
         foreach (array_keys(MEAL_TIMES) as $mealTime) {

@@ -372,6 +372,11 @@ article.meal-time h2 {
     --icon: "\267B\FE0F";
 }
 
+.hint-prepared {
+    --hint-color: #3b82f6;
+    --icon: "\1F963";
+}
+
 .hint-advance_prep {
     --hint-color: #e8a317;
     --icon: "\1F963";
@@ -408,7 +413,7 @@ article.meal-time h2 {
     --hint-color: #d9480f;
 }
 
-.hint-leftovers_old {
+.hint-reuse_old {
     --hint-color: #d9480f;
     --icon: "\1F443";
 }
@@ -838,7 +843,7 @@ details.slot-menu[open] > summary {
 .slot-actions .reset::before { content: "\21A9\FE0F" / ""; margin-right: 0.375rem; }
 .slot-actions .recipe::before { content: "\1F4D6" / ""; margin-right: 0.375rem; }
 .slot-actions .ingredients::before { content: "\1F9FA" / ""; margin-right: 0.375rem; }
-.slot-actions .leftovers::before { content: "\267B\FE0F" / ""; margin-right: 0.375rem; }
+.slot-actions .reuse::before { content: "\267B\FE0F" / ""; margin-right: 0.375rem; }
 
 .swapped {
     margin-left: 0.375rem;

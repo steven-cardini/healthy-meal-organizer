@@ -33,7 +33,7 @@
                     $actions = true;
                     $links = false;
                     $resetWarning = $resetWarnings[$date->format('Y-m-d')][$mealTime] ?? null;
-                    $leftoversChoice = leftovers_choice($entries, $date, $mealTime);
+                    $reuseChoice = reuse_choice($entries, $date, $mealTime);
                     require __DIR__ . '/slot_menu.php';
                     ?>
                 </div>

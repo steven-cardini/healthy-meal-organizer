@@ -1,7 +1,7 @@
 -- Database schema (SSOT). Applied once to an empty database, see docs/architecture.md#data-model.
 -- A change needs a migration in db/migrations/ that gives an existing database the same schema.
 
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 
 -- Tag values: see MEAL_TAGS in src/app.php and docs/requirements.md#meal-tags.
 CREATE TABLE meal (
@@ -43,14 +43,14 @@ CREATE TABLE meal_ingredient (
 CREATE INDEX meal_ingredient_ingredient_id ON meal_ingredient (ingredient_id);
 
 -- Week blueprints (FR-1): any number in the database, 1 and 2 in the code (docs/decisions.md D-53). day: 1 = first day of the week (WEEK_START, Saturday).
--- use_leftovers (here and in date_slot): NULL: leftovers if the slot before has the same meal, 1: leftovers, 0: cooked fresh (FR-39).
+-- reuse (here and in date_slot): NULL: leftovers if the slot before has the same reheatable meal, 1: re-use, 0: cooked fresh (FR-39).
 CREATE TABLE blueprint_slot (
     blueprint INTEGER NOT NULL CHECK (blueprint >= 1),
     day       INTEGER NOT NULL CHECK (day BETWEEN 1 AND 7),
     meal_time TEXT    NOT NULL CHECK (meal_time IN ('lunch', 'dinner')),
     meal_id   INTEGER REFERENCES meal (id) ON DELETE RESTRICT,
     note      TEXT CHECK (length(note) BETWEEN 1 AND 100),
-    use_leftovers INTEGER CHECK (use_leftovers IS NULL OR (use_leftovers IN (0, 1) AND meal_id IS NOT NULL)),
+    reuse INTEGER CHECK (reuse IS NULL OR (reuse IN (0, 1) AND meal_id IS NOT NULL)),
     PRIMARY KEY (blueprint, day, meal_time),
     CHECK ((meal_id IS NULL) <> (note IS NULL))
 );
@@ -76,7 +76,7 @@ CREATE TABLE date_slot (
     partner_date      TEXT,
     partner_meal_time TEXT CHECK (partner_meal_time IN ('lunch', 'dinner')),
     moved             INTEGER NOT NULL DEFAULT 0 CHECK (moved IN (0, 1)),
-    use_leftovers     INTEGER CHECK (use_leftovers IS NULL OR (use_leftovers IN (0, 1) AND meal_id IS NOT NULL)),
+    reuse     INTEGER CHECK (reuse IS NULL OR (reuse IN (0, 1) AND meal_id IS NOT NULL)),
     PRIMARY KEY (date, meal_time, swap),
     CHECK (meal_id IS NULL OR note IS NULL),
     CHECK ((partner_date IS NULL) = (partner_meal_time IS NULL)),
