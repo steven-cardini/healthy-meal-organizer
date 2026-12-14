@@ -300,14 +300,14 @@ $curry = create_meal($hintDb, meal_input('Curry', ['shelf_life' => 'short', 'lef
 save_blueprint_slot($hintDb, 1, 5, 'dinner', $curry, null);      // Wed 2026-01-21
 save_blueprint_slot($hintDb, 1, 6, 'lunch', $curry, null);       // Thu 2026-01-22
 $curryEntries = load_entries($hintDb, $d('2026-01-20'), $d('2026-01-23'));
-check('acquired taste: alternative for the children',
+check('acquired taste: familiar side for the children',
     slot_hints($curryEntries, $d('2026-01-21'), 'dinner') === ['cook_double' => 'Doppelte Menge für morgen Mittag',
-        'slow' => 'Lange Zubereitung', 'raw_veggies_needed' => 'Rohkost dazu', 'child_alternative' => 'Alternative für Kinder',
+        'slow' => 'Lange Zubereitung', 'raw_veggies_needed' => 'Rohkost dazu', 'familiar_side' => 'Vertraute Beilage dazu',
         'not_fresh_short' => 'Zutaten evtl. verdorben']
-    && str_contains(slot_html($curryEntries, $d('2026-01-21'), 'dinner', 'day'), '<li class="hint-child_alternative">Alternative für Kinder</li>'));
+    && str_contains(slot_html($curryEntries, $d('2026-01-21'), 'dinner', 'day'), '<li class="hint-familiar_side">Vertraute Beilage dazu</li>'));
 $hintKinds = fn(string $view): array => preg_match_all('/<li class="hint-(\w+)"/', slot_html($curryEntries, $d('2026-01-21'), 'dinner', $view), $m) ? $m[1] : [];
 check('hints per view: cooking (day), looking ahead (week), deciding (planning)',
-    $hintKinds('day') === ['cook_double', 'raw_veggies_needed', 'child_alternative']
+    $hintKinds('day') === ['cook_double', 'raw_veggies_needed', 'familiar_side']
     && $hintKinds('week') === ['cook_double', 'slow']
     && $hintKinds('planning') === ['cook_double', 'slow', 'not_fresh_short']);
 check('planning view: protein source with icon and text, no other tags',
@@ -316,7 +316,28 @@ check('planning view: protein source with icon and text, no other tags',
         . '<span class="visually-hidden">Proteinquelle: </span>Fleisch</span></span><ul class="hints"')
     && !str_contains(slot_html($curryEntries, $d('2026-01-21'), 'dinner', 'week'), 'class="tags"'));
 check('leftovers: only the hints for what is prepared fresh', slot_hints($curryEntries, $d('2026-01-22'), 'lunch')
-    === ['leftovers' => 'Reste vom Vorabend', 'raw_veggies_needed' => 'Rohkost dazu', 'child_alternative' => 'Alternative für Kinder']);
+    === ['leftovers' => 'Reste vom Vorabend', 'raw_veggies_needed' => 'Rohkost dazu', 'familiar_side' => 'Vertraute Beilage dazu']);
+$chili = create_meal($hintDb, meal_input('Chili', ['shelf_life' => 'long', 'leftovers' => 'eat_fresh', 'heaviness' => 'heavy',
+    'child_factor' => 'acquired_taste']));
+save_blueprint_slot($hintDb, 2, 2, 'lunch', $curry, null);       // Sun 2026-01-25 (Woche 2)
+save_blueprint_slot($hintDb, 2, 2, 'dinner', $chili, null);
+save_blueprint_slot($hintDb, 2, 3, 'lunch', $chili, null);       // Mon 2026-01-26
+$chiliEntries = load_entries($hintDb, $d('2026-01-24'), $d('2026-01-27'));
+$chiliKinds = fn(string $date, string $mealTime, string $view): array =>
+    preg_match_all('/<li class="hint-(\w+)"/', slot_html($chiliEntries, $d($date), $mealTime, $view), $m) ? $m[1] : [];
+check('two acquired tastes on a date: hint on both, also with leftovers; heavy dinner: hint, not at lunch',
+    slot_hints($chiliEntries, $d('2026-01-25'), 'lunch') === ['slow' => 'Lange Zubereitung', 'raw_veggies_needed' => 'Rohkost dazu',
+        'familiar_side' => 'Vertraute Beilage dazu', 'acquired_taste_twice' => '2× gewöhnungsbedürftig an diesem Tag']
+    && slot_hints($chiliEntries, $d('2026-01-25'), 'dinner') === ['familiar_side' => 'Vertraute Beilage dazu',
+        'acquired_taste_twice' => '2× gewöhnungsbedürftig an diesem Tag', 'heavy_dinner' => 'Schweres Abendessen']
+    && slot_hints($chiliEntries, $d('2026-01-26'), 'lunch') === ['familiar_side' => 'Vertraute Beilage dazu']
+    && slot_hints(load_entries($hintDb, $d('2026-01-21'), $d('2026-01-23')), $d('2026-01-22'), 'lunch') === ['leftovers' => 'Reste vom Vorabend',
+        'raw_veggies_needed' => 'Rohkost dazu', 'familiar_side' => 'Vertraute Beilage dazu']);
+check('acquired taste twice and heavy dinner: when deciding only',
+    $chiliKinds('2026-01-25', 'dinner', 'planning') === ['acquired_taste_twice', 'heavy_dinner']
+    && $chiliKinds('2026-01-25', 'dinner', 'day') === ['familiar_side'] && $chiliKinds('2026-01-25', 'dinner', 'week') === []
+    && str_contains(slot_html($chiliEntries, $d('2026-01-25'), 'dinner', 'planning'),
+        '<li class="hint-acquired_taste_twice">2× gewöhnungsbedürftig an diesem Tag</li><li class="hint-heavy_dinner">Schweres Abendessen</li>'));
 $upcomingAt = function (string $now, string $date) use ($curryEntries, $d): ?string {
     putenv("MENUPLAN_NOW=$now");
     $mealTime = upcoming_meal_time($curryEntries, $d($date));
@@ -348,15 +369,20 @@ check('week blueprint editor hints: freshness, and the other week blueprint befo
         '<li class="hint-cook_double">Doppelte Menge für morgen Mittag</li>'));
 
 // Health balance (FR-35 to FR-37)
-$slot = fn(?string $proteinSource): array => ['meal' => $proteinSource === null ? null : 'x', 'protein_source' => $proteinSource];
-$balanceWeek = [$slot('meat'), $slot('meat'), $slot('poultry'), $slot('legumes'), $slot('egg'), $slot(null), $slot(null)];
+$slot = fn(?string $proteinSource, string $childFactor = 'high_flyer'): array => $proteinSource === null ? EMPTY_ENTRY
+    : ['meal' => 'x', 'protein_source' => $proteinSource, 'child_factor' => $childFactor];
+$balanceWeek = [$slot('meat'), $slot('meat', 'acquired_taste'), $slot('poultry'), $slot('legumes'), $slot('egg'),
+    $slot('dairy_cheese', 'acquired_taste'), $slot(null), $slot(null)];
 check('health balance: the seven days of a week', count(week_slots(blueprint_entries($hintBlueprints, 1, $d('2026-01-17')), $d('2026-01-17'))) === 14);
 check('health balance: every slot with a meal counts, also the same meal twice; slots without a meal are not rated',
-    balance_counts($balanceWeek) === ['counts' => ['meat' => 2, 'poultry' => 1, 'fish' => 0, 'legumes' => 1], 'unrated' => 2]);
+    balance_counts($balanceWeek) === ['counts' => ['meat' => 2, 'poultry' => 1, 'fish' => 0, 'legumes' => 1, 'dairy_cheese' => 1,
+        'acquired_taste' => 2], 'unrated' => 2]);
 check('health balance: rules and targets', rule_met('meat', 0) && rule_met('meat', 1) && !rule_met('meat', 2)
     && !rule_met('poultry', 0) && rule_met('poultry', 2) && !rule_met('poultry', 3) && !rule_met('legumes', 1) && rule_met('legumes', 5)
     && rule_target('meat') === 'max. 1' && rule_target('fish') === '1–2' && rule_target('legumes') === 'mind. 2'
-    && rule_text('fish', 0) === 'Fisch 0 / 1–2');
+    && rule_text('fish', 0) === 'Fisch 0 / 1–2'
+    && rule_met('dairy_cheese', 2) && !rule_met('dairy_cheese', 3) && rule_met('acquired_taste', 0) && !rule_met('acquired_taste', 3)
+    && rule_target('acquired_taste') === 'max. 2' && rule_text('acquired_taste', 3) === 'Gewöhnungsbedürftig 3 / max. 2');
 check('health balance: all rules with count, target and whether met; slots without a meal',
     str_contains($balanceHtml = balance_html(balance_counts($balanceWeek), 3), '<div class="balance"><h3>Ausgewogenheit</h3><ul>'
         . '<li class="rule-not-met"><span class="avatar tag-protein_source-meat" aria-hidden="true"></span><span>Fleisch</span>'
@@ -364,16 +390,25 @@ check('health balance: all rules with count, target and whether met; slots witho
         . '<li class="rule-met"><span class="avatar tag-protein_source-poultry" aria-hidden="true"></span><span>Geflügel</span>'
         . '<span>1 / 1–2</span><span class="visually-hidden">erfüllt</span></li>')
     && str_contains($balanceHtml, '<span>Hülsenfrüchte</span><span>1 / mind. 2</span>')
+    && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-protein_source-dairy_cheese" aria-hidden="true"></span>'
+        . '<span>Milchprodukte/Käse</span><span>1 / max. 2</span>')
+    && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-child_factor-acquired_taste" aria-hidden="true"></span>'
+        . '<span>Gewöhnungsbedürftig</span><span>2 / max. 2</span><span class="visually-hidden">erfüllt</span></li></ul>')
     && str_contains($balanceHtml, '<p class="muted">2 Mahlzeiten ohne Gericht nicht bewertet</p>')
     && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<h2>Ausgewogenheit</h2>')
     && str_contains(balance_html(balance_counts([$slot(null)]), 2), '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>')
     && !str_contains(balance_html(balance_counts([$slot('fish')]), 2), 'nicht bewertet'));
 check('health balance: warnings for each rule whose count changes and is then not met',
-    balance_warnings($balanceWeek, 'poultry', 'meat') === ['Dann 3× Fleisch (max. 1).', 'Dann 0× Geflügel (1–2).']
-    && balance_warnings($balanceWeek, 'legumes', null) === ['Dann 0× Hülsenfrüchte (mind. 2).']
-    && balance_warnings($balanceWeek, null, 'meat') === ['Dann 3× Fleisch (max. 1).']
-    && balance_warnings($balanceWeek, 'meat', 'meat') === [] && balance_warnings($balanceWeek, 'meat', 'legumes') === []
-    && balance_warnings($balanceWeek, null, 'fish') === [] && balance_warnings($balanceWeek, 'egg', null) === []);
+    balance_warnings($balanceWeek, $slot('poultry'), $slot('meat')) === ['Dann 3× Fleisch (max. 1).', 'Dann 0× Geflügel (1–2).']
+    && balance_warnings($balanceWeek, $slot('legumes'), null) === ['Dann 0× Hülsenfrüchte (mind. 2).']
+    && balance_warnings($balanceWeek, null, $slot('meat')) === ['Dann 3× Fleisch (max. 1).']
+    && balance_warnings($balanceWeek, EMPTY_ENTRY, $slot('meat')) === ['Dann 3× Fleisch (max. 1).']
+    && balance_warnings($balanceWeek, $slot('meat'), $slot('meat')) === [] && balance_warnings($balanceWeek, $slot('meat'), $slot('legumes')) === []
+    && balance_warnings($balanceWeek, null, $slot('fish')) === [] && balance_warnings($balanceWeek, $slot('egg'), null) === []
+    && balance_warnings($balanceWeek, null, $slot('egg', 'acquired_taste')) === ['Dann 3× Gewöhnungsbedürftig (max. 2).']
+    && balance_warnings($balanceWeek, $slot('egg'), $slot('dairy_cheese')) === []
+    && balance_warnings([...$balanceWeek, $slot('dairy_cheese')], null, $slot('dairy_cheese')) === ['Dann 3× Milchprodukte/Käse (max. 2).']
+    && balance_warnings($balanceWeek, $slot('meat', 'acquired_taste'), $slot('legumes')) === []);
 
 // Swaps: week Saturday 2026-01-17 to Friday 2026-01-23 (first use, Woche 1), now is its Saturday noon.
 putenv('MENUPLAN_NOW=2026-01-17 12:00');
@@ -1049,6 +1084,8 @@ check('Planen: health balance of the next week at the top',
     && str_contains($planning['body'], '<span>Fleisch</span><span>1 / max. 1</span><span class="visually-hidden">erfüllt</span>')
     && str_contains($planning['body'], '<span>Fisch</span><span>1 / 1–2</span><span class="visually-hidden">erfüllt</span>')
     && str_contains($planning['body'], '<span>Hülsenfrüchte</span><span>0 / mind. 2</span><span class="visually-hidden">nicht erfüllt</span>')
+    && (bool)preg_match('~<span>Milchprodukte/Käse</span><span>\d / max\. 2</span>.*<span class="avatar tag-child_factor-acquired_taste"'
+        . ' aria-hidden="true"></span><span>Gewöhnungsbedürftig</span><span>\d / max\. 2</span>~s', $planning['body'])
     && str_contains($planning['body'], '12 Mahlzeiten ohne Gericht nicht bewertet'));
 $planInput = fn(string $date, string $mealTime): array => ['csrf' => $token, 'date' => $date, 'meal_time' => $mealTime, 'planning' => 1];
 $swapPage = request('GET', swap_url('/swap', $nextSat, 'lunch', false))['body'];

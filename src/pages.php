@@ -182,9 +182,9 @@ function blueprint_saved_text(PDO $db, int $blueprint): string
     $weekStart = next_week_start();
     $counts = balance_counts(week_slots(blueprint_entries(load_blueprints($db), $blueprint, $weekStart), $weekStart))['counts'];
     $texts = ['Gespeichert.'];
-    foreach ($counts as $proteinSource => $count) {
-        if (!rule_met($proteinSource, $count)) {
-            $texts[] = rule_text($proteinSource, $count) . ' ⚠';
+    foreach ($counts as $rule => $count) {
+        if (!rule_met($rule, $count)) {
+            $texts[] = rule_text($rule, $count) . ' ⚠';
         }
     }
     return implode(' · ', $texts);
@@ -325,7 +325,7 @@ function swap_page(PDO $db): never
     // Planning: the ingredients are bought for the whole week (FR-20). A swap buys them on the spot.
     $meals = array_map(fn(array $meal): array => ['warnings' => array_filter([
         $swap ? null : move_warning(['meal' => $meal['name']] + $meal, week_start($date), $date),
-        ...balance_warnings($slots, $entry['protein_source'] ?? null, $meal['protein_source']),
+        ...balance_warnings($slots, $entry, $meal),
     ])] + $meal, $meals);
     render('swap', $entry['meal'] === null ? 'Gericht planen' : 'Anderes Gericht', [
         'date' => $date,
@@ -424,7 +424,7 @@ function skip_page(PDO $db): never
         'swap' => $swap,
         'entry' => $entry,
         'warnings' => array_filter([$swap ? unused_warning($entry) : null,
-            ...balance_warnings(week_slots($entries, week_start($date)), $entry['protein_source'], null)]),
+            ...balance_warnings(week_slots($entries, week_start($date)), $entry, null)]),
     ], '');
 }
 

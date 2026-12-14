@@ -13,7 +13,7 @@ function name_key(string $name): string
 }
 
 /** Columns of an entry: what a slot holds. The tags are null if there is no meal. */
-const ENTRY_COLUMNS = 's.meal_id, s.note, m.name AS meal, m.protein_source, m.prep_time, m.child_factor,
+const ENTRY_COLUMNS = 's.meal_id, s.note, m.name AS meal, m.protein_source, m.heaviness, m.prep_time, m.child_factor,
     m.shelf_life, m.leftovers, m.vegetable_level, m.recipe_url, m.advance_prep';
 const EMPTY_ENTRY = ['meal_id' => null, 'note' => null, 'meal' => null];
 const UNCHANGED = ['changed' => false, 'moved' => false, 'moved_away' => false, 'moved_to' => null];

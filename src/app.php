@@ -68,13 +68,21 @@ const SUMMARY_TAGS = ['protein_source', 'prep_time', 'child_factor'];
 /** Hint kinds (slot_hints()) per view: for cooking (day), looking ahead (week), deciding (planning, week blueprint editor). FR-14. */
 const VIEW_HINTS = [
     // Without "slow": the prep time tag already says it.
-    'day' => ['leftovers', 'cook_double', 'advance_prep', 'side_dish', 'raw_veggies_needed', 'child_alternative'],
+    'day' => ['leftovers', 'cook_double', 'advance_prep', 'side_dish', 'raw_veggies_needed', 'familiar_side'],
     'week' => ['leftovers', 'cook_double', 'advance_prep', 'slow'],
-    'planning' => ['leftovers', 'cook_double', 'advance_prep', 'slow', 'not_fresh_short', 'not_fresh_medium'],
+    'planning' => ['leftovers', 'cook_double', 'advance_prep', 'slow', 'acquired_taste_twice', 'heavy_dinner',
+        'not_fresh_short', 'not_fresh_medium'],
 ];
 
-/** Health balance: [min, max] slots per week and protein source, null: no maximum (FR-35). */
-const BALANCE_RULES = ['meat' => [0, 1], 'poultry' => [1, 2], 'fish' => [1, 2], 'legumes' => [2, null]];
+/** Health balance: rated tag value => [tag, min, max] slots per week, null: no maximum (FR-35). */
+const BALANCE_RULES = [
+    'meat' => ['protein_source', 0, 1],
+    'poultry' => ['protein_source', 1, 2],
+    'fish' => ['protein_source', 1, 2],
+    'legumes' => ['protein_source', 2, null],
+    'dairy_cheese' => ['protein_source', 0, 2],
+    'acquired_taste' => ['child_factor', 0, 2],
+];
 
 /** Filters of the meal list in "Anderes Gericht" (FR-17). */
 const FILTER_TAGS = ['prep_time', 'protein_source'];
@@ -310,9 +318,9 @@ function tags_html(array $meal, array $tags = SUMMARY_TAGS, bool $withAdvancePre
     return '<span class="tags" role="list" aria-label="Eigenschaften">' . $items . '</span>';
 }
 
-function avatar_html(string $proteinSource): string
+function avatar_html(string $value, string $tag = 'protein_source'): string
 {
-    return '<span class="avatar ' . e(tag_class('protein_source', $proteinSource)) . '" aria-hidden="true"></span>';
+    return '<span class="avatar ' . e(tag_class($tag, $value)) . '" aria-hidden="true"></span>';
 }
 
 /** CSS class that shows the icon of a tag value (public/assets/app.css). */
@@ -346,7 +354,14 @@ function slot_hints(array $entries, DateTimeImmutable $date, string $mealTime): 
         $hints[$entry['vegetable_level']] = MEAL_TAGS['vegetable_level']['values'][$entry['vegetable_level']];
     }
     if ($entry['child_factor'] === 'acquired_taste') {
-        $hints['child_alternative'] = 'Alternative für Kinder';
+        $hints['familiar_side'] = 'Vertraute Beilage dazu';
+        $other = $entries[$date->format('Y-m-d')][$mealTime === 'lunch' ? 'dinner' : 'lunch'];
+        if (($other['child_factor'] ?? null) === 'acquired_taste') {
+            $hints['acquired_taste_twice'] = '2× gewöhnungsbedürftig an diesem Tag';
+        }
+    }
+    if ($mealTime === 'dinner' && $entry['heaviness'] === 'heavy') {
+        $hints['heavy_dinner'] = 'Schweres Abendessen';
     }
     $until = fresh_until($entry['shelf_life'], week_start($date));
     if (!$leftovers && $until !== null && $date > $until) {
@@ -407,8 +422,14 @@ function week_slots(array $entries, DateTimeImmutable $weekStart): array
     return $slots;
 }
 
+/** Whether $entry (a slot or a meal; null: none) has the tag value of rule $rule (BALANCE_RULES). */
+function rule_applies(string $rule, ?array $entry): bool
+{
+    return ($entry[BALANCE_RULES[$rule][0]] ?? null) === $rule;
+}
+
 /**
- * Slots per protein source of BALANCE_RULES, and slots without a meal (FR-35). $slots: week_slots().
+ * Slots per rule of BALANCE_RULES, and slots without a meal (FR-35). $slots: week_slots().
  * @return array{counts: array<string, int>, unrated: int}
  */
 function balance_counts(array $slots): array
@@ -418,23 +439,25 @@ function balance_counts(array $slots): array
     foreach ($slots as $slot) {
         if ($slot['meal'] === null) {
             $unrated++;
-        } elseif (isset($counts[$slot['protein_source']])) {
-            $counts[$slot['protein_source']]++;
+            continue;
+        }
+        foreach (array_keys($counts) as $rule) {
+            $counts[$rule] += (int)rule_applies($rule, $slot);
         }
     }
     return ['counts' => $counts, 'unrated' => $unrated];
 }
 
-function rule_met(string $proteinSource, int $count): bool
+function rule_met(string $rule, int $count): bool
 {
-    [$min, $max] = BALANCE_RULES[$proteinSource];
+    [, $min, $max] = BALANCE_RULES[$rule];
     return $count >= $min && ($max === null || $count <= $max);
 }
 
 /** e.g. "max. 1", "1–2", "mind. 2" */
-function rule_target(string $proteinSource): string
+function rule_target(string $rule): string
 {
-    [$min, $max] = BALANCE_RULES[$proteinSource];
+    [, $min, $max] = BALANCE_RULES[$rule];
     return match (true) {
         $min === 0 => "max. $max",
         $max === null => "mind. $min",
@@ -442,21 +465,27 @@ function rule_target(string $proteinSource): string
     };
 }
 
-/** e.g. "Fisch 0 / 1–2" */
-function rule_text(string $proteinSource, int $count): string
+/** e.g. "Fisch" */
+function rule_label(string $rule): string
 {
-    return MEAL_TAGS['protein_source']['values'][$proteinSource] . " $count / " . rule_target($proteinSource);
+    return MEAL_TAGS[BALANCE_RULES[$rule][0]]['values'][$rule];
+}
+
+/** e.g. "Fisch 0 / 1–2" */
+function rule_text(string $rule, int $count): string
+{
+    return rule_label($rule) . " $count / " . rule_target($rule);
 }
 
 /** The rules of a week, each with its count and whether it is met (FR-36). $balance: balance_counts(). $level: of the heading. */
 function balance_html(array $balance, int $level): string
 {
     $items = '';
-    foreach ($balance['counts'] as $proteinSource => $count) {
-        $met = rule_met($proteinSource, $count);
-        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html($proteinSource)
-            . '<span>' . e(MEAL_TAGS['protein_source']['values'][$proteinSource]) . '</span>'
-            . '<span>' . e("$count / " . rule_target($proteinSource)) . '</span>'
+    foreach ($balance['counts'] as $rule => $count) {
+        $met = rule_met($rule, $count);
+        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html($rule, BALANCE_RULES[$rule][0])
+            . '<span>' . e(rule_label($rule)) . '</span>'
+            . '<span>' . e("$count / " . rule_target($rule)) . '</span>'
             . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span></li>';
     }
     $unrated = match ($balance['unrated']) {
@@ -468,19 +497,18 @@ function balance_html(array $balance, int $level): string
 }
 
 /**
- * Warnings if a slot of the week changes from protein source $from to $to (null: no meal), for each rule whose count
+ * Warnings if a slot of the week changes from $from to $to (a slot or a meal; null: no meal), for each rule whose count
  * changes and is then not met, e.g. "Dann 2× Fleisch (max. 1)." (FR-37). $slots: week_slots().
  * @return list<string>
  */
-function balance_warnings(array $slots, ?string $from, ?string $to): array
+function balance_warnings(array $slots, ?array $from, ?array $to): array
 {
     $counts = balance_counts($slots)['counts'];
     $warnings = [];
-    foreach ($counts as $proteinSource => $count) {
-        $after = $count - ($proteinSource === $from ? 1 : 0) + ($proteinSource === $to ? 1 : 0);
-        if ($after !== $count && !rule_met($proteinSource, $after)) {
-            $warnings[] = "Dann {$after}× " . MEAL_TAGS['protein_source']['values'][$proteinSource]
-                . ' (' . rule_target($proteinSource) . ').';
+    foreach ($counts as $rule => $count) {
+        $after = $count - (int)rule_applies($rule, $from) + (int)rule_applies($rule, $to);
+        if ($after !== $count && !rule_met($rule, $after)) {
+            $warnings[] = "Dann {$after}× " . rule_label($rule) . ' (' . rule_target($rule) . ').';
         }
     }
     return $warnings;

@@ -8,6 +8,7 @@ Do not duplicate code or schemas. Read the dedicated single-source files in `doc
   - **Architecture (stack, layout, routes, data model, security headers, PWA):** `docs/architecture.md`
   - **Decisions:** `docs/decisions.md`
   - **Glossary (English code/docs ↔ German UI terms):** `docs/glossary.md`
+  - **Nutrition advice (proposals, not decided):** `docs/nutrition.md`
   - **Private and security-relevant information:** Must only be added to `/docs/private`. This folder and everything inside must never be committed or published anywhere. For example, access when deployed to the webserver must explicitly be forbidden.
 - **Database Schema & Constraints (SSOT):** Read `db/schema.sql`
 - **Configuration Array Layout (SSOT):** Read `config.example.php`

@@ -19,10 +19,10 @@ One household. All members share one password and have the same rights (view and
 | 3       | Swap on the spot: change or skip a meal on a date of the current week                     |
 | 4       | Planning: plan the next week from its week blueprint before the groceries are ordered     |
 | 5       | Ingredients, recipe link, grocery list                                                    |
-| 6       | Health balance of a week based on scientific recommendations (Swiss food pyramid, WHO), using the protein source ([Health balance](#health-balance)) |
+| 6       | Health balance of a week based on scientific recommendations (Swiss food pyramid, WHO), using the protein source and kid suitability ([Health balance](#health-balance)) |
 | Later   | Nice to have, low priority: (a) while swiping, the previous / next day or week is already shown next to the content (loaded in the background), so the switch needs no wait; (b) more week blueprints (e.g. Woche 3 and 4), minimum and maximum still open; (c) when skipping a meal whose ingredients keep only briefly, suggest moving it to a later slot whose meal keeps longer and skipping that one instead; (d) an optional note for an ingredient of a meal (e.g. *Haselnüsse* with note *ganz* or *gemahlen*), so the same ingredient can appear more than once for a meal if the notes differ (or one has none); open: how notes are shown in the ingredient suggestions |
 
-"Later" is not specified yet. Earlier phases must not block it (see [architecture.md](architecture.md#extension-points)).
+"Later" is not specified yet. Earlier phases must not block it (see [architecture.md](architecture.md#extension-points)). Proposals for further nutrition rules: [nutrition.md](nutrition.md).
 
 ## Functional requirements (MVP)
 
@@ -61,23 +61,25 @@ One household. All members share one password and have the same rights (view and
 | `protein_source` | Proteinquelle | `meat`: Fleisch, `poultry`: Geflügel, `fish`: Fisch, `legumes`: Hülsenfrüchte, `egg`: Ei, `dairy_cheese`: Milchprodukte/Käse, `tofu_meat_substitute`: Tofu & Fleischersatz, `none`: Keine Proteinquelle | Main protein source. `meat` is all meat except poultry (beef, veal, pork, lamb, game, sausages). `fish` includes seafood. `tofu_meat_substitute` includes seitan, tempeh, Quorn and plant-based mince. `none` is discouraged (warning icon) |
 | `heaviness` | Bekömmlichkeit | `light`: Leicht, `medium`: Mittel, `heavy`: Schwer | Digestion time: 1.5–2.5 h, 3–4 h, 4–6 h or more |
 | `prep_time` | Zubereitungszeit | `quick`: Schnell (≤ 20 Min.), `medium`: Mittel (20–40 Min.), `slow`: Lang (> 40 Min.) | Time and effort to prepare |
-| `child_factor` | Kindertauglichkeit | `high_flyer`: Alle mögen es, `deconstructed`: Baukasten (einzeln servierbar), `acquired_taste`: Gewöhnungsbedürftig | How the children accept it. Baukasten: components can be served separately. Gewöhnungsbedürftig: the children like it less and only get a small portion to get used to it, plus a balanced alternative (protein, carbohydrates, vegetables) |
+| `child_factor` | Kindertauglichkeit | `high_flyer`: Alle mögen es, `deconstructed`: Baukasten (einzeln servierbar), `acquired_taste`: Gewöhnungsbedürftig | How the children accept it. Baukasten: components can be served separately. Gewöhnungsbedürftig: the children like it less and only get a small portion to get used to it, plus a familiar part of the same meal (e.g. bread, rice, potatoes, plain vegetables), not a second dish |
 | `shelf_life` | Haltbarkeit | `short`: Kurz (1–2 Tage), `medium`: Mittel (3–5 Tage), `long`: Lang (> 5 Tage) | How long the **uncooked** ingredients keep after delivery; the most perishable main ingredient decides |
 | `leftovers` | Reste | `reheats_well`: Gut aufwärmbar, `eat_fresh`: Frisch essen | Whether the **cooked** meal still tastes good when reheated the next day |
 | `vegetable_level` | Gemüse | `main_component`: Genug enthalten, `side_dish`: Gemüsebeilage kochen, `raw_veggies_needed`: Rohkost dazu | Whether the meal contains enough vegetables, and if not, what to add |
 
 - **FR-14** Hints below a meal, each with an icon and text. Each view shows only those that help there (D-25); past meal times (FR-4) show none:
-  - Day view (cooking): all except *Zutaten evtl. verdorben* and *Lange Zubereitung* (the prep time tag says it, FR-15).
+  - Day view (cooking): *Doppelte Menge*, *Reste*, *Vorarbeit nötig*, *Gemüsebeilage kochen*, *Rohkost dazu*, *Vertraute Beilage dazu*. Not *Lange Zubereitung*: the prep time tag says it (FR-15).
   - Week view (looking ahead): *Doppelte Menge*, *Reste*, *Vorarbeit nötig*, *Lange Zubereitung*.
-  - *Planen* (FR-22) and week blueprint editor (FR-7), deciding: those of the week view and *Zutaten evtl. verdorben*.
+  - *Planen* (FR-22) and week blueprint editor (FR-7), deciding: those of the week view, *2× gewöhnungsbedürftig an diesem Tag*, *Schweres Abendessen* and *Zutaten evtl. verdorben*.
 
   The hints:
   - *Doppelte Menge für den Abend* / *für morgen Mittag*: the meal is `reheats_well` and the same meal is planned in the next slot (lunch → dinner, dinner → next day's lunch). Slots are compared by date, including swaps (FR-16).
-  - *Reste vom Mittagessen* / *vom Vorabend*: the same `reheats_well` meal is planned in the slot before. As the meal is already cooked, only *Rohkost dazu* and *Alternative für Kinder* are also shown.
+  - *Reste vom Mittagessen* / *vom Vorabend*: the same `reheats_well` meal is planned in the slot before. As the meal is already cooked, only *Rohkost dazu*, *Vertraute Beilage dazu*, *2× gewöhnungsbedürftig an diesem Tag* and *Schweres Abendessen* are also shown.
   - *Vorarbeit nötig*: the meal needs advance preparation (FR-34).
   - *Lange Zubereitung*: `prep_time` is `slow`.
   - *Gemüsebeilage kochen* / *Rohkost dazu*: `vegetable_level` is `side_dish` / `raw_veggies_needed`.
-  - *Alternative für Kinder*: `child_factor` is `acquired_taste`.
+  - *Vertraute Beilage dazu*: `child_factor` is `acquired_taste` (FR-13).
+  - *2× gewöhnungsbedürftig an diesem Tag*: lunch and dinner of the date are both `acquired_taste`, also the same meal as leftovers.
+  - *Schweres Abendessen*: `heaviness` is `heavy` at dinner, as it can disturb the children's sleep.
   - *Zutaten evtl. verdorben*: the meal is planned after its ingredients keep (FR-20), wherever it comes from (week blueprint, planning).
 - **FR-15** The day view also shows the protein source (as a large icon and as text), prep time and kid suitability of a meal. The meal list and the choices of *Anderes Gericht* (FR-17) show the same three tags, and after the prep time *Vorarbeit nötig* if set (FR-34).
 - **FR-34** *Vorarbeit nötig*: a meal can be marked as needing work hours or a day before cooking it (e.g. a dough). In the meal form a switch in the *Zubereitungszeit* group, off by default (also for meals created before it existed). Below the day view of the day before: *Vorarbeit für morgen Mittag: …* (or *Abend*), unless that meal is leftovers (FR-14); not on past days.
@@ -138,16 +140,17 @@ The groceries for a week are ordered after planning it (FR-24), from the grocery
 
 ### Health balance
 
-Only lunch and dinner are known, so the app rates the main meals of a week by their protein source, against household rules based on the recommendations below (D-51, D-57).
+Only lunch and dinner are known, so the app rates the main meals of a week by their protein source and kid suitability, against household rules based on the recommendations below (D-51, D-57). Review and proposals: [nutrition.md](nutrition.md).
 
-- **FR-35** *Ausgewogenheit*, per week: *Fleisch* (`meat`) at most 1, *Geflügel* (`poultry`) 1–2, *Fisch* (`fish`) 1–2, *Hülsenfrüchte* (`legumes`) at least 2. Every slot with a meal counts, also the same meal in consecutive slots (FR-14: it is eaten twice). Slots with a note or nothing do not count. `vegetable_level` is not rated.
-- **FR-36** At the top of each week blueprint in the week blueprint editor (FR-7), and of the *Planen* page while the next week is not planned (FR-22): the four rules, each with its protein source icon, the count, the target and ✓ or ⚠ (e.g. *Fisch 0 / 1–2 ⚠*). If slots have no meal, below: *2 Mahlzeiten ohne Gericht nicht bewertet* (*1 Mahlzeit …*). In the week blueprint editor, the message after saving a slot (shown next to it) also names the rules of its week blueprint that are not met (e.g. *Gespeichert. Fisch 0 / 1–2 ⚠*).
+- **FR-35** *Ausgewogenheit*, per week: *Fleisch* (`meat`) at most 1, *Geflügel* (`poultry`) 1–2, *Fisch* (`fish`) 1–2, *Hülsenfrüchte* (`legumes`) at least 2, *Milchprodukte/Käse* (`dairy_cheese`) at most 2, *Gewöhnungsbedürftig* (`child_factor` `acquired_taste`) at most 2. Every slot with a meal counts, also the same meal in consecutive slots (FR-14: it is eaten twice). Slots with a note or nothing do not count. `vegetable_level` is not rated.
+- **FR-36** At the top of each week blueprint in the week blueprint editor (FR-7), and of the *Planen* page while the next week is not planned (FR-22): the rules, each with the icon of its tag value, the count, the target and ✓ or ⚠ (e.g. *Fisch 0 / 1–2 ⚠*). If slots have no meal, below: *2 Mahlzeiten ohne Gericht nicht bewertet* (*1 Mahlzeit …*). In the week blueprint editor, the message after saving a slot (shown next to it) also names the rules of its week blueprint that are not met (e.g. *Gespeichert. Fisch 0 / 1–2 ⚠*).
 - **FR-37** Warnings, never blocking, for each rule whose count a change would alter and which is then not met (e.g. *Dann 2× Fleisch (max. 1)*): at each meal of *Aus der Liste* and at *Auslassen* (FR-17, FR-23), counted on the entries of the week (FR-16). Exchanges and moves stay within the week, so they change no count.
 
 Recommendations (per person):
 
-- Swiss (SGE/BLV 2024): meat at most 2–3 times a week, including poultry and processed meat, processed meat sparingly; legumes at least once a week; 3 portions of grain products a day, at least half wholegrain; 2–3 portions of dairy a day. No figure for fish found, so 1–2 is a household rule. The household rules are stricter: meat and poultry together at most 3, legumes at least 2.
+- Swiss (SGE/BLV 2024): meat at most 2–3 times a week, including poultry and processed meat, processed meat sparingly; legumes at least once a week; 3 portions of grain products a day, at least half wholegrain; 2–3 portions of dairy a day. Fish 1–2 times a week (SGE, see [nutrition.md](nutrition.md#sources)). The household rules are stricter: meat and poultry together at most 3, legumes at least 2.
 - WHO: at least 400 g of fruit and vegetables a day; whole grains, legumes and nuts; poultry and fish rather than red meat, processed meat only in limited amounts; salt below 5 g a day; free sugars below 10 % of energy; fat below 30 % of energy (saturated below 10 %, trans below 1 %).
+- Household rules without a figure in the recommendations ([nutrition.md](nutrition.md) N-2, N-6): *Milchprodukte/Käse* at most 2, for the salt and saturated fat of cheese-heavy meals (a test: the value also covers light dishes such as quark); *Gewöhnungsbedürftig* at most 2, as children learn a taste by repetition, but too much frustrates them.
 - Not measurable without breakfast, snacks and quantities: fruit, dairy, nuts, the wholegrain share, salt, sugar and fat.
 
 Sources: [Schweizer Ernährungsempfehlungen, Kurzversion (BLV)](https://www.blv.admin.ch/dam/blv/de/dokumente/lebensmittel-und-ernaehrung/ernaehrung/merkblatt-schweizer-ernaehrungsempfehlung-kurz.pdf.download.pdf/Schweizer%20Ern%C3%A4hrungsempfehlungen_Kurzversion_DE.pdf), [Südostschweiz: SGE on the 2024 recommendations](https://www.suedostschweiz.ch/leben-freizeit/lebensmittel-pyramide-abwechslungsreich-und-nachhaltig-neue-ernaehrungsempfehlungen-24595) (processed meat sparingly), [WHO: Healthy diet](https://www.who.int/news-room/fact-sheets/detail/healthy-diet), [WHO Europe: Nutrition for a healthy life](https://who.int/europe/news-room/fact-sheets/item/nutrition---maintaining-a-healthy-lifestyle).
