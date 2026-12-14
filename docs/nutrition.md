@@ -43,7 +43,7 @@ Ordered by benefit.
 ### N-6 Cheese-heavy main meals
 
 - Raclette, fondue, Älplermagronen or *Käseschnitte* pass every rule, but are high in salt and saturated fat.
-- **Decided** as a test (FR-35, D-58): a balance rule *Milchprodukte/Käse* at most 2. The value also covers light dishes (e.g. quark), so the rule is coarse.
+- **Decided** (FR-35, D-58, D-60): a balance rule *Schwere Käsegerichte* (*Milchprodukte/Käse* with *Bekömmlichkeit* *Schwer*) at most 2. Light dishes (e.g. quark) do not count.
 
 ### N-7 Variety and joy
 

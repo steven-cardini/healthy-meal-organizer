@@ -74,15 +74,19 @@ const VIEW_HINTS = [
         'not_fresh_short', 'not_fresh_medium'],
 ];
 
-/** Health balance: rule => [tag or MEAL_FLAGS column, rated value, min, max] slots per week, null: no maximum (FR-35). */
+/**
+ * Health balance (FR-35): rule => slots per week with all values of "where" (tag or MEAL_FLAGS column => value), min and
+ * max (null: none). Optional: "label" (default: of the first value), "sub_label": shown below the rule before (FR-36).
+ */
 const BALANCE_RULES = [
-    'meat' => ['protein_source', 'meat', 0, 1],
-    'poultry' => ['protein_source', 'poultry', 1, 2],
-    'fish' => ['protein_source', 'fish', 1, 2],
-    'oily_fish' => ['oily_fish', 1, 1, null],
-    'legumes' => ['protein_source', 'legumes', 2, null],
-    'dairy_cheese' => ['protein_source', 'dairy_cheese', 0, 2],
-    'acquired_taste' => ['child_factor', 'acquired_taste', 0, 2],
+    'meat' => ['where' => ['protein_source' => 'meat'], 'min' => 0, 'max' => 1],
+    'poultry' => ['where' => ['protein_source' => 'poultry'], 'min' => 1, 'max' => 2],
+    'fish' => ['where' => ['protein_source' => 'fish'], 'min' => 1, 'max' => 2],
+    'oily_fish' => ['where' => ['oily_fish' => 1], 'min' => 1, 'max' => null, 'sub_label' => 'davon fettreich'],
+    'legumes' => ['where' => ['protein_source' => 'legumes'], 'min' => 2, 'max' => null],
+    'heavy_cheese' => ['where' => ['protein_source' => 'dairy_cheese', 'heaviness' => 'heavy'], 'min' => 0, 'max' => 2,
+        'label' => 'Schwere Käsegerichte'],
+    'acquired_taste' => ['where' => ['child_factor' => 'acquired_taste'], 'min' => 0, 'max' => 2],
 ];
 
 /** Filters of the meal list in "Anderes Gericht" (FR-17). */
@@ -429,11 +433,11 @@ function week_slots(array $entries, DateTimeImmutable $weekStart): array
     return $slots;
 }
 
-/** Whether $entry (a slot or a meal; null: none) has the value rated by rule $rule (BALANCE_RULES). */
+/** Whether $entry (a slot or a meal; null: none) has all values rated by rule $rule (BALANCE_RULES). */
 function rule_applies(string $rule, ?array $entry): bool
 {
-    [$column, $value] = BALANCE_RULES[$rule];
-    return ($entry[$column] ?? null) === $value;
+    return array_filter(BALANCE_RULES[$rule]['where'], fn(int|string $value, string $column): bool =>
+        ($entry[$column] ?? null) !== $value, ARRAY_FILTER_USE_BOTH) === [];
 }
 
 /**
@@ -458,14 +462,14 @@ function balance_counts(array $slots): array
 
 function rule_met(string $rule, int $count): bool
 {
-    [, , $min, $max] = BALANCE_RULES[$rule];
+    ['min' => $min, 'max' => $max] = BALANCE_RULES[$rule];
     return $count >= $min && ($max === null || $count <= $max);
 }
 
 /** e.g. "max. 1", "1–2", "mind. 2" */
 function rule_target(string $rule): string
 {
-    [, , $min, $max] = BALANCE_RULES[$rule];
+    ['min' => $min, 'max' => $max] = BALANCE_RULES[$rule];
     return match (true) {
         $min === 0 => "max. $max",
         $max === null => "mind. $min",
@@ -473,18 +477,20 @@ function rule_target(string $rule): string
     };
 }
 
-/** [value, tag] for avatar_html(): the icon of the rated value. */
+/** [value, tag] for avatar_html(): the icon of the first rated value. */
 function rule_icon(string $rule): array
 {
-    [$column, $value] = BALANCE_RULES[$rule];
-    return isset(MEAL_TAGS[$column]) ? [$value, $column] : [$column, null];
+    $where = BALANCE_RULES[$rule]['where'];
+    $column = array_key_first($where);
+    return isset(MEAL_TAGS[$column]) ? [$where[$column], $column] : [$column, null];
 }
 
 /** e.g. "Fisch" */
 function rule_label(string $rule): string
 {
-    [$column, $value] = BALANCE_RULES[$rule];
-    return MEAL_TAGS[$column]['values'][$value] ?? MEAL_FLAGS[$column];
+    $where = BALANCE_RULES[$rule]['where'];
+    $column = array_key_first($where);
+    return BALANCE_RULES[$rule]['label'] ?? MEAL_TAGS[$column]['values'][$where[$column]] ?? MEAL_FLAGS[$column];
 }
 
 /** e.g. "Fisch 0 / 1–2" */
@@ -496,14 +502,22 @@ function rule_text(string $rule, int $count): string
 /** The rules of a week, each with its count and whether it is met (FR-36). $balance: balance_counts(). $level: of the heading. */
 function balance_html(array $balance, int $level): string
 {
-    $items = '';
+    $items = [];
     foreach ($balance['counts'] as $rule => $count) {
         $met = rule_met($rule, $count);
-        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html(...rule_icon($rule))
-            . '<span>' . e(rule_label($rule)) . '</span>'
+        $subLabel = BALANCE_RULES[$rule]['sub_label'] ?? null;
+        $item = '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html(...rule_icon($rule))
+            . '<span>' . e($subLabel ?? rule_label($rule)) . '</span>'
             . '<span>' . e("$count / " . rule_target($rule)) . '</span>'
-            . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span></li>';
+            . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span>';
+        if ($subLabel === null) {
+            $items[] = ['item' => $item, 'sub_items' => ''];
+        } else {
+            $items[array_key_last($items)]['sub_items'] .= "$item</li>";
+        }
     }
+    $items = implode('', array_map(fn(array $item): string =>
+        $item['item'] . ($item['sub_items'] === '' ? '' : "<ul>{$item['sub_items']}</ul>") . '</li>', $items));
     $unrated = match ($balance['unrated']) {
         0 => '',
         1 => '<p class="muted">1 Mahlzeit ohne Gericht nicht bewertet</p>',

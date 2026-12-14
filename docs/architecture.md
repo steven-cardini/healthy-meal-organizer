@@ -105,7 +105,7 @@ Each ingredient has a checkbox; `app.js` stores the ticked `name_key`s in `sessi
 
 ## Health balance
 
-`balance_counts()` (`src/app.php`) counts the slots of a week per rule of `BALANCE_RULES` (a tag value or a yes/no column) and the slots without a meal; `week_slots()` takes the seven days from entries (`load_entries()` or `blueprint_entries()`). Nothing is stored. `balance_html()` shows the rules (FR-36), `blueprint_saved_text()` (`src/pages.php`) the rules not met after saving a week blueprint slot, and `balance_warnings()` the warnings at *Aus der Liste* and *Auslassen* (FR-37).
+`balance_counts()` (`src/app.php`) counts the slots of a week per rule of `BALANCE_RULES` (values of tags or yes/no columns, all must apply) and the slots without a meal; `week_slots()` takes the seven days from entries (`load_entries()` or `blueprint_entries()`). Nothing is stored. `balance_html()` shows the rules (FR-36), `blueprint_saved_text()` (`src/pages.php`) the rules not met after saving a week blueprint slot, and `balance_warnings()` the warnings at *Aus der Liste* and *Auslassen* (FR-37).
 
 ## Data model
 
