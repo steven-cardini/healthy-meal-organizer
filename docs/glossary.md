@@ -52,6 +52,4 @@ Code and docs use the English term, the UI uses the German term. Phase: when the
 | Ingredient          | Zutat              | `ingredient`         | Food item needed for a meal, without quantity, e.g. "Hackfleisch". | 5 |
 | Ingredient category | Kategorie          | `category`           | Group of an ingredient on the grocery list, e.g. *Früchte & Gemüse*. One per ingredient name. | 5 |
 | Grocery list        | Einkaufsliste      | `grocery_list`       | Ingredients of the meals of a planned week, each once, grouped by category. | 5 |
-| Health balance      | Ausgewogenheit     | `health_balance`     | How well meals match dietary recommendations. | 6 |
-| Food pyramid        | Lebensmittelpyramide | `food_pyramid`     | Swiss dietary recommendation (SGE); in Germany often called "Ernährungspyramide". | 6 |
-| Food group          | Lebensmittelgruppe | `food_group`         | Category of the food pyramid, e.g. vegetables, protein. | 6 |
+| Health balance      | Ausgewogenheit     | `health_balance`     | Rating of the main meals of a week by protein source against household rules (FR-35). | 6 |

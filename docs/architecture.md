@@ -166,5 +166,5 @@ Not implemented yet. Recorded so that the design leaves room for them.
 
 - **Ingredient quantities (later):** a column on `meal_ingredient`.
 - **Ingredient notes (later):** a column on `meal_ingredient`; its primary key `(meal_id, ingredient_id)` must then allow the same ingredient with different notes.
-- **Health balance (phase 6):** based on the meal tags (FR-13) of a week blueprint or of the entries of a week (FR-16, also past weeks). A tag that only a few meals need is a column added with a default by a migration (D-51).
+- **Health balance (phase 6, FR-35):** counts the protein sources of a week blueprint or of the entries of a week (FR-16; past weeks possible later). A tag that only a few meals need is a column added with a default by a migration (D-51).
 - **More week blueprints (later):** the code assumes two (alternation, validation, editor, planning); the database already allows more (D-53).

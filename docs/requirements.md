@@ -19,10 +19,10 @@ One household. All members share one password and have the same rights (view and
 | 3       | Swap on the spot: change or skip a meal on a date of the current week                     |
 | 4       | Planning: plan the next week from its week blueprint before the groceries are ordered     |
 | 5       | Ingredients, recipe link, grocery list                                                    |
-| 6       | Health balance of a week based on scientific recommendations (Swiss food pyramid, WHO), using the meal tags (draft: [Health balance](#health-balance-phase-6-draft)) |
+| 6       | Health balance of a week based on scientific recommendations (Swiss food pyramid, WHO), using the protein source ([Health balance](#health-balance)) |
 | Later   | Nice to have, low priority: (a) while swiping, the previous / next day or week is already shown next to the content (loaded in the background), so the switch needs no wait; (b) more week blueprints (e.g. Woche 3 and 4), minimum and maximum still open; (c) when skipping a meal whose ingredients keep only briefly, suggest moving it to a later slot whose meal keeps longer and skipping that one instead; (d) an optional note for an ingredient of a meal (e.g. *Haselnüsse* with note *ganz* or *gemahlen*), so the same ingredient can appear more than once for a meal if the notes differ (or one has none); open: how notes are shown in the ingredient suggestions |
 
-Phase 6 is only drafted, "Later" is not specified yet. Earlier phases must not block them (see [architecture.md](architecture.md#extension-points)).
+"Later" is not specified yet. Earlier phases must not block it (see [architecture.md](architecture.md#extension-points)).
 
 ## Functional requirements (MVP)
 
@@ -134,19 +134,15 @@ The groceries for a week are ordered after planning it (FR-24), from the grocery
 - **FR-32** Ingredients can be ticked off. Ticks belong to their week and are kept while the app is open, also on reload; closing the app clears them.
 - **FR-33** Below the list, *Ohne Zutaten:* names the meals of the week without ingredients.
 
-## Health balance (phase 6, draft)
+## Functional requirements (phase 6)
 
-Not specified yet. Recorded so that the data it needs is in place before real data (D-51).
+### Health balance
 
-- Rates a week: in the week blueprint editor, when planning the next week, and for swaps in the current week; for past weeks too if this is little effort.
-- Only lunch and dinner are known, so it rates the main meals with the existing tags.
-- Household rules per week, based on the recommendations below:
-  - `meat` (all meat except poultry, including processed meat): at most 1.
-  - `poultry`: 1–2.
-  - `fish`: 1–2.
-  - `legumes`: at least 2.
-- A `reheats_well` meal in consecutive slots (FR-14) counts once.
-- Open: how the rating is shown, whether `vegetable_level` is rated, and how slots without a meal (notes, skipped) count.
+Only lunch and dinner are known, so the app rates the main meals of a week by their protein source, against household rules based on the recommendations below (D-51, D-57).
+
+- **FR-35** *Ausgewogenheit*, per week: *Fleisch* (`meat`) at most 1, *Geflügel* (`poultry`) 1–2, *Fisch* (`fish`) 1–2, *Hülsenfrüchte* (`legumes`) at least 2. Every slot with a meal counts, also the same meal in consecutive slots (FR-14: it is eaten twice). Slots with a note or nothing do not count. `vegetable_level` is not rated.
+- **FR-36** At the top of each week blueprint in the week blueprint editor (FR-7), and of the *Planen* page while the next week is not planned (FR-22): the four rules, each with its protein source icon, the count, the target and ✓ or ⚠ (e.g. *Fisch 0 / 1–2 ⚠*). If slots have no meal, below: *2 Mahlzeiten ohne Gericht nicht bewertet* (*1 Mahlzeit …*). In the week blueprint editor, the message after saving a slot (shown next to it) also names the rules of its week blueprint that are not met (e.g. *Gespeichert. Fisch 0 / 1–2 ⚠*).
+- **FR-37** Warnings, never blocking, for each rule whose count a change would alter and which is then not met (e.g. *Dann 2× Fleisch (max. 1)*): at each meal of *Aus der Liste* and at *Auslassen* (FR-17, FR-23), counted on the entries of the week (FR-16). Exchanges and moves stay within the week, so they change no count.
 
 Recommendations (per person):
 
