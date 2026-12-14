@@ -428,6 +428,7 @@ article.meal-time h2 {
 .tag-prep_time-medium { --icon: "\1F552"; }
 .tag-prep_time-slow { --icon: "\23F3"; }
 .tag-advance_prep { --icon: "\1F963"; }
+.tag-oily_fish { --icon: "\1F420"; }
 .tag-child_factor-high_flyer { --icon: "\1F60B"; }
 .tag-child_factor-deconstructed { --icon: "\1F9E9"; }
 .tag-child_factor-acquired_taste { --icon: "\1F928"; }
@@ -697,6 +698,16 @@ fieldset.choice label:last-of-type {
 
 fieldset.tag legend small {
     margin-left: 0.25rem;
+}
+
+/* Oily fish: for fish only (FR-38) */
+fieldset.tag:not(:has([value="fish"]:checked)) .oily-fish {
+    display: none;
+}
+
+.oily-fish > small {
+    display: block;
+    margin: -0.25rem 0 0.5rem;
 }
 
 fieldset.tag label:has([type="radio"]) {

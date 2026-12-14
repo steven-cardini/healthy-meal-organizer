@@ -16,7 +16,7 @@ Ordered by benefit.
 
 - One fish meal a week should be oily fish (salmon, trout, herring, mackerel, sardines): omega-3 (DHA) for children and, through breast milk, for infants.
 - Large predatory fish (swordfish, shark, marlin) should be avoided while breastfeeding and by small children, tuna limited, due to methylmercury ([BfR](#sources), [AGES](#sources)).
-- Proposal: a switch *Fettreicher Fisch*, default no (as D-56), and a balance rule *davon fettreich* at least 1. The fish advice as a short help text in the meal form. Needs a migration.
+- **Decided** (FR-35, FR-38, D-59): a switch *Fettreicher Fisch* for fish meals, default no, with the advice in the meal form, and a balance rule *Fettreicher Fisch* at least 1.
 
 ### N-2 Getting used to a taste
 

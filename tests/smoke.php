@@ -106,8 +106,8 @@ $schemaOf = fn(PDO $db): array => array_map(fn(array $row): array => ['sql' => p
 check('migration from schema version 1: same schema as a new database, backup before', schema_version($migratedDb) === SCHEMA_VERSION
     && $schemaOf($migratedDb) === $schemaOf($db) && schema_version($migrationBackup) === 1
     && $migrationBackup->query('SELECT name FROM meal')->fetchColumn() === 'Pizza');
-check('migration keeps the meals, without advance preparation',
-    $migratedDb->query('SELECT name, advance_prep FROM meal')->fetchAll() === [['name' => 'Pizza', 'advance_prep' => 0]]);
+check('migration keeps the meals, without advance preparation and oily fish',
+    $migratedDb->query('SELECT name, advance_prep, oily_fish FROM meal')->fetchAll() === [['name' => 'Pizza', 'advance_prep' => 0, 'oily_fish' => 0]]);
 check('text is trimmed and whitespace collapsed', clean_text("  Älpler\t magronen \n") === 'Älpler magronen');
 check('text over 100 characters is rejected', throws(fn() => clean_text(str_repeat('ä', 101)), UserError::class));
 check('invalid UTF-8 is rejected', throws(fn() => clean_text("\xff"), UserError::class));
@@ -175,6 +175,15 @@ check('advance preparation: no by default, saved and changed', find_meal($db, $a
 check('database rejects other values for advance preparation',
     throws(fn() => $db->exec("UPDATE meal SET advance_prep = 2 WHERE id = $doughId"), PDOException::class));
 delete_meal($db, $doughId, today());
+$salmonId = create_meal($db, meal_input('Lachs', ['protein_source' => 'fish']) + ['oily_fish' => true]);
+$salmonSaved = find_meal($db, $salmonId)['oily_fish'];
+update_meal($db, $salmonId, meal_input('Lachs', ['protein_source' => 'meat']) + ['oily_fish' => true]);
+check('oily fish: no by default, saved for fish only', find_meal($db, $aelplerId)['oily_fish'] === 0 && $salmonSaved === 1
+    && find_meal($db, $salmonId)['oily_fish'] === 0);
+check('database rejects oily fish for other protein sources and other values',
+    throws(fn() => $db->exec("UPDATE meal SET oily_fish = 1 WHERE id = $salmonId"), PDOException::class)
+    && throws(fn() => $db->exec("UPDATE meal SET protein_source = 'fish', oily_fish = 2 WHERE id = $salmonId"), PDOException::class));
+delete_meal($db, $salmonId, today());
 
 // Ingredients and recipe link (FR-27 to FR-29).
 $ingredientCount = fn(): int => (int)$db->query('SELECT COUNT(*) FROM ingredient')->fetchColumn();
@@ -369,20 +378,22 @@ check('week blueprint editor hints: freshness, and the other week blueprint befo
         '<li class="hint-cook_double">Doppelte Menge für morgen Mittag</li>'));
 
 // Health balance (FR-35 to FR-37)
-$slot = fn(?string $proteinSource, string $childFactor = 'high_flyer'): array => $proteinSource === null ? EMPTY_ENTRY
-    : ['meal' => 'x', 'protein_source' => $proteinSource, 'child_factor' => $childFactor];
+$slot = fn(?string $proteinSource, string $childFactor = 'high_flyer', int $oilyFish = 0): array => $proteinSource === null ? EMPTY_ENTRY
+    : ['meal' => 'x', 'protein_source' => $proteinSource, 'child_factor' => $childFactor, 'oily_fish' => $oilyFish];
 $balanceWeek = [$slot('meat'), $slot('meat', 'acquired_taste'), $slot('poultry'), $slot('legumes'), $slot('egg'),
     $slot('dairy_cheese', 'acquired_taste'), $slot(null), $slot(null)];
 check('health balance: the seven days of a week', count(week_slots(blueprint_entries($hintBlueprints, 1, $d('2026-01-17')), $d('2026-01-17'))) === 14);
 check('health balance: every slot with a meal counts, also the same meal twice; slots without a meal are not rated',
-    balance_counts($balanceWeek) === ['counts' => ['meat' => 2, 'poultry' => 1, 'fish' => 0, 'legumes' => 1, 'dairy_cheese' => 1,
-        'acquired_taste' => 2], 'unrated' => 2]);
+    balance_counts($balanceWeek) === ['counts' => ['meat' => 2, 'poultry' => 1, 'fish' => 0, 'oily_fish' => 0, 'legumes' => 1,
+        'dairy_cheese' => 1, 'acquired_taste' => 2], 'unrated' => 2]
+    && balance_counts([$slot('fish', 'high_flyer', 1), $slot('fish')])['counts']['oily_fish'] === 1);
 check('health balance: rules and targets', rule_met('meat', 0) && rule_met('meat', 1) && !rule_met('meat', 2)
     && !rule_met('poultry', 0) && rule_met('poultry', 2) && !rule_met('poultry', 3) && !rule_met('legumes', 1) && rule_met('legumes', 5)
     && rule_target('meat') === 'max. 1' && rule_target('fish') === '1–2' && rule_target('legumes') === 'mind. 2'
     && rule_text('fish', 0) === 'Fisch 0 / 1–2'
     && rule_met('dairy_cheese', 2) && !rule_met('dairy_cheese', 3) && rule_met('acquired_taste', 0) && !rule_met('acquired_taste', 3)
-    && rule_target('acquired_taste') === 'max. 2' && rule_text('acquired_taste', 3) === 'Gewöhnungsbedürftig 3 / max. 2');
+    && rule_target('acquired_taste') === 'max. 2' && rule_text('acquired_taste', 3) === 'Gewöhnungsbedürftig 3 / max. 2'
+    && !rule_met('oily_fish', 0) && rule_met('oily_fish', 2) && rule_text('oily_fish', 0) === 'Fettreicher Fisch 0 / mind. 1');
 check('health balance: all rules with count, target and whether met; slots without a meal',
     str_contains($balanceHtml = balance_html(balance_counts($balanceWeek), 3), '<div class="balance"><h3>Ausgewogenheit</h3><ul>'
         . '<li class="rule-not-met"><span class="avatar tag-protein_source-meat" aria-hidden="true"></span><span>Fleisch</span>'
@@ -390,6 +401,8 @@ check('health balance: all rules with count, target and whether met; slots witho
         . '<li class="rule-met"><span class="avatar tag-protein_source-poultry" aria-hidden="true"></span><span>Geflügel</span>'
         . '<span>1 / 1–2</span><span class="visually-hidden">erfüllt</span></li>')
     && str_contains($balanceHtml, '<span>Hülsenfrüchte</span><span>1 / mind. 2</span>')
+    && str_contains($balanceHtml, '<li class="rule-not-met"><span class="avatar tag-oily_fish" aria-hidden="true"></span>'
+        . '<span>Fettreicher Fisch</span><span>0 / mind. 1</span>')
     && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-protein_source-dairy_cheese" aria-hidden="true"></span>'
         . '<span>Milchprodukte/Käse</span><span>1 / max. 2</span>')
     && str_contains($balanceHtml, '<li class="rule-met"><span class="avatar tag-child_factor-acquired_taste" aria-hidden="true"></span>'
@@ -408,7 +421,9 @@ check('health balance: warnings for each rule whose count changes and is then no
     && balance_warnings($balanceWeek, null, $slot('egg', 'acquired_taste')) === ['Dann 3× Gewöhnungsbedürftig (max. 2).']
     && balance_warnings($balanceWeek, $slot('egg'), $slot('dairy_cheese')) === []
     && balance_warnings([...$balanceWeek, $slot('dairy_cheese')], null, $slot('dairy_cheese')) === ['Dann 3× Milchprodukte/Käse (max. 2).']
-    && balance_warnings($balanceWeek, $slot('meat', 'acquired_taste'), $slot('legumes')) === []);
+    && balance_warnings($balanceWeek, $slot('meat', 'acquired_taste'), $slot('legumes')) === []
+    && balance_warnings([$slot('fish', 'high_flyer', 1)], $slot('fish', 'high_flyer', 1), $slot('fish')) === ['Dann 0× Fettreicher Fisch (mind. 1).']
+    && balance_warnings([$slot('fish', 'high_flyer', 1)], null, $slot('fish', 'high_flyer', 1)) === []);
 
 // Swaps: week Saturday 2026-01-17 to Friday 2026-01-23 (first use, Woche 1), now is its Saturday noon.
 putenv('MENUPLAN_NOW=2026-01-17 12:00');
@@ -1105,7 +1120,7 @@ check('week blueprint editor: health balance per week blueprint, rules not met i
     && (bool)preg_match('~<h2>Woche 2</h2>\s*<div class="balance">.*?<span>Fisch</span><span>2 / 1–2</span>.*?'
         . '11 Mahlzeiten ohne Gericht nicht bewertet~s', $blueprints)
     && (bool)preg_match('~id="slot-2-4-lunch"(?:(?!</form>).)*<p class="flash success" role="status">'
-        . 'Gespeichert\. · Geflügel 0 / 1–2 ⚠ · Hülsenfrüchte 0 / mind\. 2 ⚠</p>~s', $blueprints));
+        . 'Gespeichert\. · Geflügel 0 / 1–2 ⚠ · Fettreicher Fisch 0 / mind\. 1 ⚠ · Hülsenfrüchte 0 / mind\. 2 ⚠</p>~s', $blueprints));
 $freshWarning = 'Die Zutaten für Fisch halten evtl. nicht bis Dienstag.';
 check('planning: freshness hint and protein source on Planen and in the week blueprint editor, not in the day and week view',
     str_contains($planning = request('GET', '/planning')['body'], '<li class="hint-not_fresh_short">Zutaten evtl. verdorben</li>')
@@ -1201,6 +1216,16 @@ check('advance preparation: hint in the day view, after the prep time in the mea
     str_contains($satView(), '<li class="hint-advance_prep">Vorarbeit nötig</li>') && substr_count($satView(), 'Vorarbeit nötig') === 1
     && str_contains(request('GET', '/meals')['body'], $advancePrepTag)
     && str_contains(request('GET', $swapUrl('/swap', 'lunch', $satKey))['body'], $advancePrepTag));
+$oilyTag = '<span role="listitem" class="tag-protein_source-fish"><span class="visually-hidden">Proteinquelle: </span>Fisch</span>'
+    . '<span role="listitem" class="tag-oily_fish">Fettreicher Fisch</span>';
+check('oily fish: switch with the advice in the meal form, saved from it, shown after the protein source',
+    str_contains($newForm = request('GET', '/meals/new')['body'], '<div class="oily-fish">')
+    && str_contains($newForm, 'name="oily_fish" value="1" >')
+    && str_contains($newForm, 'Schwertfisch, Hai und Marlin meiden, Thunfisch selten (Quecksilber).')
+    && request('POST', '/meals/new', ['csrf' => $token, 'oily_fish' => '1'] + meal_input('Forelle', ['protein_source' => 'fish']))['status'] === 303
+    && str_contains(request('GET', '/meals')['body'], $oilyTag)
+    && request('POST', '/meals/new', ['csrf' => $token, 'oily_fish' => '1'] + meal_input('Voressen'))['status'] === 303
+    && substr_count(request('GET', '/meals')['body'], 'class="tag-oily_fish"') === 1);
 check('advance preparation: no reminder on past days',
     str_contains(request('GET', '/')['body'], '<p class="meal-name">Rösti</p>')
     && !str_contains(request('GET', '/?date=' . add_days(today(), -1)->format('Y-m-d'))['body'], 'advance-prep'));

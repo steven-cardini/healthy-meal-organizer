@@ -105,13 +105,13 @@ Each ingredient has a checkbox; `app.js` stores the ticked `name_key`s in `sessi
 
 ## Health balance
 
-`balance_counts()` (`src/app.php`) counts the slots of a week per rated tag value of `BALANCE_RULES` and the slots without a meal; `week_slots()` takes the seven days from entries (`load_entries()` or `blueprint_entries()`). Nothing is stored. `balance_html()` shows the rules (FR-36), `blueprint_saved_text()` (`src/pages.php`) the rules not met after saving a week blueprint slot, and `balance_warnings()` the warnings at *Aus der Liste* and *Auslassen* (FR-37).
+`balance_counts()` (`src/app.php`) counts the slots of a week per rule of `BALANCE_RULES` (a tag value or a yes/no column) and the slots without a meal; `week_slots()` takes the seven days from entries (`load_entries()` or `blueprint_entries()`). Nothing is stored. `balance_html()` shows the rules (FR-36), `blueprint_saved_text()` (`src/pages.php`) the rules not met after saving a week blueprint slot, and `balance_warnings()` the warnings at *Aus der Liste* and *Auslassen* (FR-37).
 
 ## Data model
 
 Conceptual only. The SSOT is `db/schema.sql`.
 
-- **meal**: `id`, `name` (max. 100 characters), `name_key` (unique; lowercase of `name` via `mb_strtolower`, because SQLite `NOCASE` ignores umlauts), and one `NOT NULL` column per tag (`protein_source`, `heaviness`, `prep_time`, `child_factor`, `shelf_life`, `leftovers`, `vegetable_level`), each with a `CHECK` on its allowed values (FR-13), `recipe_url` (optional, `http(s)://`, max. 2000 characters), `advance_prep` (0/1, default 0)
+- **meal**: `id`, `name` (max. 100 characters), `name_key` (unique; lowercase of `name` via `mb_strtolower`, because SQLite `NOCASE` ignores umlauts), and one `NOT NULL` column per tag (`protein_source`, `heaviness`, `prep_time`, `child_factor`, `shelf_life`, `leftovers`, `vegetable_level`), each with a `CHECK` on its allowed values (FR-13), `recipe_url` (optional, `http(s)://`, max. 2000 characters), `advance_prep` (0/1, default 0), `oily_fish` (0/1, default 0, 1 only if `protein_source` is `fish`)
 - **blueprint_slot**: `blueprint` (≥ 1, the code uses 1 and 2, D-53), `day` (1–7, 1 = Saturday), `meal_time` (`lunch` | `dinner`), `meal_id` (FK → meal, `ON DELETE RESTRICT`), `note` (max. 100 characters)
   - Primary key (`blueprint`, `day`, `meal_time`). Exactly one of `meal_id` / `note` is set. No row means the slot is empty.
 - **week**: `start_date` (a Saturday, primary key), `blueprint` (as in `blueprint_slot`), `planned` (0/1). A row exists once a week is planned, or once the other week blueprint was chosen while planning it.

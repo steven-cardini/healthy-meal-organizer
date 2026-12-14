@@ -48,10 +48,18 @@ $ingredientRows[] = ['name' => '', 'category' => ''];
                     <?= e($label) ?>
                 </label>
             <?php endforeach ?>
-            <?php if ($tag === 'prep_time'): ?>
+            <?php if ($tag === 'protein_source'): ?>
+                <div class="oily-fish">
+                    <label>
+                        <input type="checkbox" role="switch" name="oily_fish" value="1" <?= !empty($meal['oily_fish']) ? 'checked' : '' ?>>
+                        <span><?= e(MEAL_FLAGS['oily_fish']) ?> <small class="muted">z. B. Lachs, Forelle, Hering, Makrele, Sardinen</small></span>
+                    </label>
+                    <small class="muted">Schwertfisch, Hai und Marlin meiden, Thunfisch selten (Quecksilber).</small>
+                </div>
+            <?php elseif ($tag === 'prep_time'): ?>
                 <label>
                     <input type="checkbox" role="switch" name="advance_prep" value="1" <?= !empty($meal['advance_prep']) ? 'checked' : '' ?>>
-                    <span><?= e(ADVANCE_PREP_LABEL) ?> <small class="muted">z. B. Teig, Marinade</small></span>
+                    <span><?= e(MEAL_FLAGS['advance_prep']) ?> <small class="muted">z. B. Teig, Marinade</small></span>
                 </label>
             <?php endif ?>
         </fieldset>

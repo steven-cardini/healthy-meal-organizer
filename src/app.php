@@ -8,7 +8,7 @@ require __DIR__ . '/pages.php';
 
 const ROOT_DIR = __DIR__ . '/..';
 /** Same as PRAGMA user_version in db/schema.sql. */
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const SESSION_LIFETIME = 180 * 86400;
 const MAX_TEXT_LENGTH = 100;
 const MEAL_TIMES = ['lunch' => 'Mittagessen', 'dinner' => 'Abendessen'];
@@ -59,8 +59,8 @@ const INGREDIENT_CATEGORIES = [
 
 const MAX_URL_LENGTH = 2000;
 
-/** UI label of advance_prep (FR-34). */
-const ADVANCE_PREP_LABEL = 'Vorarbeit nötig';
+/** Yes/no columns of a meal (FR-34, FR-38): UI label. */
+const MEAL_FLAGS = ['advance_prep' => 'Vorarbeit nötig', 'oily_fish' => 'Fettreicher Fisch'];
 
 /** Tags shown in the day view and the meal list (docs/decisions.md D-25). */
 const SUMMARY_TAGS = ['protein_source', 'prep_time', 'child_factor'];
@@ -74,14 +74,15 @@ const VIEW_HINTS = [
         'not_fresh_short', 'not_fresh_medium'],
 ];
 
-/** Health balance: rated tag value => [tag, min, max] slots per week, null: no maximum (FR-35). */
+/** Health balance: rule => [tag or MEAL_FLAGS column, rated value, min, max] slots per week, null: no maximum (FR-35). */
 const BALANCE_RULES = [
-    'meat' => ['protein_source', 0, 1],
-    'poultry' => ['protein_source', 1, 2],
-    'fish' => ['protein_source', 1, 2],
-    'legumes' => ['protein_source', 2, null],
-    'dairy_cheese' => ['protein_source', 0, 2],
-    'acquired_taste' => ['child_factor', 0, 2],
+    'meat' => ['protein_source', 'meat', 0, 1],
+    'poultry' => ['protein_source', 'poultry', 1, 2],
+    'fish' => ['protein_source', 'fish', 1, 2],
+    'oily_fish' => ['oily_fish', 1, 1, null],
+    'legumes' => ['protein_source', 'legumes', 2, null],
+    'dairy_cheese' => ['protein_source', 'dairy_cheese', 0, 2],
+    'acquired_taste' => ['child_factor', 'acquired_taste', 0, 2],
 ];
 
 /** Filters of the meal list in "Anderes Gericht" (FR-17). */
@@ -302,8 +303,8 @@ function hints_html(array $entries, DateTimeImmutable $date, string $mealTime, s
 }
 
 /**
- * Values of $tags with their icons, and after the prep time ADVANCE_PREP_LABEL if set and $withAdvancePrep (the day
- * view shows it as a hint). $meal: row with these columns. Spans, as buttons allow no lists.
+ * Values of $tags with their icons, after the protein source oily fish if set, and after the prep time advance
+ * preparation if set and $withAdvancePrep (the day view shows it as a hint) (MEAL_FLAGS). $meal: row with these columns. Spans, as buttons allow no lists.
  */
 function tags_html(array $meal, array $tags = SUMMARY_TAGS, bool $withAdvancePrep = true): string
 {
@@ -311,16 +312,22 @@ function tags_html(array $meal, array $tags = SUMMARY_TAGS, bool $withAdvancePre
     foreach ($tags as $tag) {
         $items .= '<span role="listitem" class="' . e(tag_class($tag, $meal[$tag])) . '"><span class="visually-hidden">'
             . e(MEAL_TAGS[$tag]['label']) . ': </span>' . e(MEAL_TAGS[$tag]['values'][$meal[$tag]]) . '</span>';
-        if ($tag === 'prep_time' && $withAdvancePrep && $meal['advance_prep'] === 1) {
-            $items .= '<span role="listitem" class="tag-advance_prep">' . e(ADVANCE_PREP_LABEL) . '</span>';
+        $flag = match ($tag) {
+            'protein_source' => 'oily_fish',
+            'prep_time' => $withAdvancePrep ? 'advance_prep' : null,
+            default => null,
+        };
+        if ($flag !== null && $meal[$flag] === 1) {
+            $items .= '<span role="listitem" class="tag-' . $flag . '">' . e(MEAL_FLAGS[$flag]) . '</span>';
         }
     }
     return '<span class="tags" role="list" aria-label="Eigenschaften">' . $items . '</span>';
 }
 
-function avatar_html(string $value, string $tag = 'protein_source'): string
+/** Icon of a tag value, or of a MEAL_FLAGS column $value if $tag is null. */
+function avatar_html(string $value, ?string $tag = 'protein_source'): string
 {
-    return '<span class="avatar ' . e(tag_class($tag, $value)) . '" aria-hidden="true"></span>';
+    return '<span class="avatar ' . e($tag === null ? "tag-$value" : tag_class($tag, $value)) . '" aria-hidden="true"></span>';
 }
 
 /** CSS class that shows the icon of a tag value (public/assets/app.css). */
@@ -345,7 +352,7 @@ function slot_hints(array $entries, DateTimeImmutable $date, string $mealTime): 
         default => [],
     };
     if (!$leftovers && $entry['advance_prep'] === 1) {
-        $hints['advance_prep'] = ADVANCE_PREP_LABEL;
+        $hints['advance_prep'] = MEAL_FLAGS['advance_prep'];
     }
     if (!$leftovers && $entry['prep_time'] === 'slow') {
         $hints['slow'] = 'Lange Zubereitung';
@@ -422,10 +429,11 @@ function week_slots(array $entries, DateTimeImmutable $weekStart): array
     return $slots;
 }
 
-/** Whether $entry (a slot or a meal; null: none) has the tag value of rule $rule (BALANCE_RULES). */
+/** Whether $entry (a slot or a meal; null: none) has the value rated by rule $rule (BALANCE_RULES). */
 function rule_applies(string $rule, ?array $entry): bool
 {
-    return ($entry[BALANCE_RULES[$rule][0]] ?? null) === $rule;
+    [$column, $value] = BALANCE_RULES[$rule];
+    return ($entry[$column] ?? null) === $value;
 }
 
 /**
@@ -450,14 +458,14 @@ function balance_counts(array $slots): array
 
 function rule_met(string $rule, int $count): bool
 {
-    [, $min, $max] = BALANCE_RULES[$rule];
+    [, , $min, $max] = BALANCE_RULES[$rule];
     return $count >= $min && ($max === null || $count <= $max);
 }
 
 /** e.g. "max. 1", "1–2", "mind. 2" */
 function rule_target(string $rule): string
 {
-    [, $min, $max] = BALANCE_RULES[$rule];
+    [, , $min, $max] = BALANCE_RULES[$rule];
     return match (true) {
         $min === 0 => "max. $max",
         $max === null => "mind. $min",
@@ -465,10 +473,18 @@ function rule_target(string $rule): string
     };
 }
 
+/** [value, tag] for avatar_html(): the icon of the rated value. */
+function rule_icon(string $rule): array
+{
+    [$column, $value] = BALANCE_RULES[$rule];
+    return isset(MEAL_TAGS[$column]) ? [$value, $column] : [$column, null];
+}
+
 /** e.g. "Fisch" */
 function rule_label(string $rule): string
 {
-    return MEAL_TAGS[BALANCE_RULES[$rule][0]]['values'][$rule];
+    [$column, $value] = BALANCE_RULES[$rule];
+    return MEAL_TAGS[$column]['values'][$value] ?? MEAL_FLAGS[$column];
 }
 
 /** e.g. "Fisch 0 / 1–2" */
@@ -483,7 +499,7 @@ function balance_html(array $balance, int $level): string
     $items = '';
     foreach ($balance['counts'] as $rule => $count) {
         $met = rule_met($rule, $count);
-        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html($rule, BALANCE_RULES[$rule][0])
+        $items .= '<li class="' . ($met ? 'rule-met' : 'rule-not-met') . '">' . avatar_html(...rule_icon($rule))
             . '<span>' . e(rule_label($rule)) . '</span>'
             . '<span>' . e("$count / " . rule_target($rule)) . '</span>'
             . '<span class="visually-hidden">' . ($met ? 'erfüllt' : 'nicht erfüllt') . '</span></li>';
