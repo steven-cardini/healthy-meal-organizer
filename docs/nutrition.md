@@ -1,6 +1,6 @@
 # Nutrition advice
 
-Review of the nutrition rules ([requirements.md](requirements.md#health-balance), D-51, D-57) for a household with young children and an infant, during breastfeeding. Items marked **Decided** are in `requirements.md` and `decisions.md`; the others are proposals.
+Review of the nutrition rules ([requirements.md](requirements.md#health-balance), D-51, D-57) for a household with young children and an infant, during breastfeeding. Items marked **Decided** are in `requirements.md` and `decisions.md`, items marked **Planned** in its roadmap; the others are proposals.
 
 ## Confirmed
 
@@ -28,12 +28,12 @@ Ordered by benefit.
 
 - Swiss recommendation: start from the 5th month, at the latest at the start of the 7th month; breastfeeding continues. No salt, stock, sugar or honey in the first year. From the 7th month, iron from meat, fish or legumes ([SGE](#sources), [Gesundheitsförderung Schweiz](#sources)).
 - Family meals suit it if the infant's portion is taken out before seasoning.
-- Proposal (when it starts): a switch *Babyportion vor dem Würzen möglich*. Needs a migration.
+- **Planned** ([roadmap](requirements.md#roadmap), later (f)): a switch *Babyportion vor dem Würzen möglich*. Needs a migration.
 
 ### N-4 Time and energy
 
 - With an infant, cooking time is short. Cooking double and freezing half protects healthy eating on busy days.
-- Proposal: a switch *Einfrierbar* (currently out of scope) and a hint *Lange Zubereitung unter der Woche* for `slow` meals at dinner Monday to Friday. The switch needs a migration.
+- **Planned** ([roadmap](requirements.md#roadmap), later (e)): a switch *Einfrierbar* and a hint *Lange Zubereitung unter der Woche* for `slow` meals at dinner Monday to Friday. The switch needs a migration.
 
 ### N-5 Heavy dinners
 

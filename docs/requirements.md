@@ -20,7 +20,7 @@ One household. All members share one password and have the same rights (view and
 | 4       | Planning: plan the next week from its week blueprint before the groceries are ordered     |
 | 5       | Ingredients, recipe link, grocery list                                                    |
 | 6       | Health balance of a week based on scientific recommendations (Swiss food pyramid, WHO), using the protein source and kid suitability ([Health balance](#health-balance)) |
-| Later   | Nice to have, low priority: (a) while swiping, the previous / next day or week is already shown next to the content (loaded in the background), so the switch needs no wait; (b) more week blueprints (e.g. Woche 3 and 4), minimum and maximum still open; (c) when skipping a meal whose ingredients keep only briefly, suggest moving it to a later slot whose meal keeps longer and skipping that one instead; (d) an optional note for an ingredient of a meal (e.g. *Haselnüsse* with note *ganz* or *gemahlen*), so the same ingredient can appear more than once for a meal if the notes differ (or one has none); open: how notes are shown in the ingredient suggestions |
+| Later   | Nice to have, low priority: (a) while swiping, the previous / next day or week is already shown next to the content (loaded in the background), so the switch needs no wait; (b) more week blueprints (e.g. Woche 3 and 4), minimum and maximum still open; (c) when skipping a meal whose ingredients keep only briefly, suggest moving it to a later slot whose meal keeps longer and skipping that one instead; (d) an optional note for an ingredient of a meal (e.g. *Haselnüsse* with note *ganz* or *gemahlen*), so the same ingredient can appear more than once for a meal if the notes differ (or one has none); open: how notes are shown in the ingredient suggestions; (e) a switch *Einfrierbar* for meals to cook double and freeze half, and a hint *Lange Zubereitung unter der Woche* for `slow` meals at dinner Monday to Friday ([nutrition.md](nutrition.md) N-4); (f) a switch *Babyportion vor dem Würzen möglich*, for meals from which an infant's portion can be taken before seasoning (N-3) |
 
 "Later" is not specified yet. Earlier phases must not block it (see [architecture.md](architecture.md#extension-points)). Proposals for further nutrition rules: [nutrition.md](nutrition.md).
 
@@ -168,4 +168,4 @@ Sources: [Schweizer Ernährungsempfehlungen, Kurzversion (BLV)](https://www.blv.
 
 ## Out of scope (phases 1–5)
 
-Recipes stored in the app (other than a link), ingredient quantities, health balance, a "freezable" tag, individual user accounts, multiple households, offline data, email, notifications.
+Recipes stored in the app (other than a link), ingredient quantities, health balance, a "freezable" tag (later: roadmap (e)), individual user accounts, multiple households, offline data, email, notifications.
