@@ -54,7 +54,7 @@ $ingredientRows[] = ['name' => '', 'category' => ''];
                         <input type="checkbox" role="switch" name="oily_fish" value="1" <?= !empty($meal['oily_fish']) ? 'checked' : '' ?>>
                         <span><?= e(MEAL_FLAGS['oily_fish']) ?> <small class="muted">z. B. Lachs, Forelle, Hering, Makrele, Sardinen</small></span>
                     </label>
-                    <small class="muted">Schwertfisch, Hai und Marlin meiden, Thunfisch selten (Quecksilber).</small>
+                    <small class="muted">Schwertfisch, Hai, Marlin und Thunfisch (auch aus der Dose) meiden, für Kleinkinder auch geräucherten Fisch.</small>
                 </div>
             <?php elseif ($tag === 'prep_time'): ?>
                 <label>

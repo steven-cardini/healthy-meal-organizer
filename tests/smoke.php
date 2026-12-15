@@ -1373,7 +1373,7 @@ $oilyTag = '<span role="listitem" class="tag-protein_source-fish"><span class="v
 check('oily fish: switch with the advice in the meal form, saved from it, shown after the protein source',
     str_contains($newForm = request('GET', '/meals/new')['body'], '<div class="oily-fish">')
     && str_contains($newForm, 'name="oily_fish" value="1" >')
-    && str_contains($newForm, 'Schwertfisch, Hai und Marlin meiden, Thunfisch selten (Quecksilber).')
+    && str_contains($newForm, 'Schwertfisch, Hai, Marlin und Thunfisch (auch aus der Dose) meiden, für Kleinkinder auch geräucherten Fisch.')
     && request('POST', '/meals/new', ['csrf' => $token, 'oily_fish' => '1'] + meal_input('Forelle', ['protein_source' => 'fish']))['status'] === 303
     && str_contains(request('GET', '/meals')['body'], $oilyTag)
     && request('POST', '/meals/new', ['csrf' => $token, 'oily_fish' => '1'] + meal_input('Voressen'))['status'] === 303
